@@ -23,7 +23,7 @@ jobs:
     runs-on: macos-26-intel
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
       - name: Download tarballs
         run: |
           scripts/pre-download "$CROSS_CLANG_SOURCE_DIR"
@@ -39,7 +39,7 @@ jobs:
     runs-on: macos-26-intel
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
           submodules: true
@@ -117,7 +117,7 @@ jobs:
           hdiutil mount "${HOME}/Workspace.sparseimage" -mountroot /Users/runner/work/clang-cross
           cd clang-cross
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
           submodules: true
@@ -150,7 +150,7 @@ jobs:
     needs: [build-llvm]
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
       - name: Download clang-cross compiler
@@ -179,7 +179,7 @@ jobs:
     needs: [build-targets]
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
       - name: Download packages

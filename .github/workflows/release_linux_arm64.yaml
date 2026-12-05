@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-26.04-arm
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
       - name: Download tarballs
         run: |
           scripts/pre-download "$CROSS_CLANG_SOURCE_DIR"
@@ -39,7 +39,7 @@ jobs:
     runs-on: ubuntu-26.04-arm
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
           submodules: true
@@ -109,7 +109,7 @@ jobs:
           - x86_64-unknown-linux-musl
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
           submodules: true
@@ -142,7 +142,7 @@ jobs:
     needs: [build-llvm]
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
       - name: Download clang-cross compiler
@@ -171,7 +171,7 @@ jobs:
     needs: [build-targets]
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
       - name: Download packages
