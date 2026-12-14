@@ -9,9 +9,9 @@ CROSS_CLANG_VER="20261201"
 CROSS_CLANG_RESUME="false"
 CROSS_CLANG_LATEST="latest-llvm-builds"
 
-LINUX_VER="6.1.193"
+LINUX_VER="6.1.195"
 # linux-${LINUX_VER}.tar.xz
-LINUX_SHA256="e47276bbbc8aa191c5421ff2f6e0da87e25073042bc242e4afb1e53ab4ddcd80"
+LINUX_SHA256="b0199736e06457d8d255956ddf57a7585cc875ec4d44745c6665a2ab9ab61a86"
 
 MUSL_URL="https://musl.libc.org/releases https://sources.buildroot.net/musl"
 MUSL_VER="1.2.6"
