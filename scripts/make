@@ -105,7 +105,7 @@ function build_llvm()
 	local host_type
 	host_type="$(get_build_machine_type)"
 	if [ -n "$DEFAULT_TARGET" ]; then
-		local name="llvm-clang-${host_type}-${llvm_version}_${DEFAULT_TARGET}.tar.xz"
+		local name="llvm-clang-${host_type}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
 	else
 		local name="llvm-clang-${host_type}-${llvm_version}.tar.xz"
 	fi
@@ -151,7 +151,7 @@ function build_target()
 	local host_type
 	host_type="$(get_build_machine_type)"
 	if [ -n "$DEFAULT_TARGET" ]; then
-		local name="../llvm-clang-${host_type}-${llvm_version}_${DEFAULT_TARGET}.tar.xz"
+		local name="../llvm-clang-${host_type}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
 	else
 		local name="../llvm-clang-${host_type}-${llvm_version}.tar.xz"
 	fi
@@ -197,17 +197,17 @@ install_packages
 
 llvm_version="$(get_llvm_version)"
 host_type="$(get_build_machine_type)"
-llvm_prefix="llvm-clang-${host_type}-${llvm_version}"
+llvm_prefix="llvm-clang-${host_type}"
 
 if [ -n "$DEFAULT_TARGET" ]; then
-	llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}.tar.xz"
+	llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
 else
-	llvm_tarname="${llvm_prefix}.tar.xz"
+	llvm_tarname="${llvm_prefix}-${llvm_version}.tar.xz"
 	if [ ! -f "$llvm_tarname" ]; then
-		for name in ${llvm_prefix}_*.tar.xz; do
-			if [[ -f $name && $name =~ ^${llvm_prefix}_(.+)\.tar\.xz$ ]]; then
+		for name in ${llvm_prefix}_*-${llvm_version}.tar.xz; do
+			if [[ -f $name && $name =~ ^${llvm_prefix}_(.+)-${llvm_version}\.tar\.xz$ ]]; then
 				DEFAULT_TARGET=${BASH_REMATCH[1]}
-				llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}.tar.xz"
+				llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
 				break
 			fi
 		done
@@ -222,7 +222,7 @@ fi
 if [[ -z $DEFAULT_TARGET && ! -f "$llvm_tarname" && \
 		$TARGET != "sysroot" && $TARGET != "llvm" ]]; then
 	DEFAULT_TARGET=$TARGET
-	llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}.tar.xz"
+	llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
 fi
 
 if [ ! -f "$llvm_tarname" ]; then
