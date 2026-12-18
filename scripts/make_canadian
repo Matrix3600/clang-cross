@@ -265,6 +265,7 @@ function build_sysroot()
 
 function build_libxml2()
 {
+	local HOST="$1"
 	local LIBXML2_VER="v2.15.4"
 	local ROOT
 	ROOT=$(pwd)
@@ -272,6 +273,8 @@ function build_libxml2()
 	pushd libxml2-src
 	git checkout "$LIBXML2_VER"
 	./autogen.sh --prefix="${ROOT}/usr" \
+		--host="$HOST" \
+		--target="$HOST" \
 		--enable-static --enable-shared \
 		--without-python --without-icu \
 		--with-zlib --with-lzma \
@@ -379,7 +382,7 @@ function build_llvm()
 		done
 
 		show_progress_message "Building libxml2"
-		build_libxml2
+		build_libxml2 "$HOST"
 		export PKG_CONFIG_PATH="$(pwd)/usr/lib/pkgconfig"
 		options="${options} -DLLVM_USE_STATIC_LIBXML2=ON \
 			-DLIBXML2_INCLUDE_DIR=\"$(pwd)/usr/include/libxml2\" \
