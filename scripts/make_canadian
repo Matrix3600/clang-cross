@@ -263,6 +263,25 @@ function build_sysroot()
 }
 
 
+function build_libxml2()
+{
+	local LIBXML2_VER="v2.15.4"
+	local ROOT
+	ROOT=$(pwd)
+	git clone "https://github.com/GNOME/libxml2.git" libxml2-src
+	pushd libxml2-src
+	git checkout "$LIBXML2_VER"
+	./autogen.sh --prefix="${ROOT}/usr" \
+		--enable-static --enable-shared \
+		--without-python --without-icu \
+		--with-zlib --with-lzma \
+		CFLAGS="-fPIC -O2"
+	make -j$(nproc)
+	make install
+	popd
+}
+
+
 function set_cmake_var()
 {
 	printf 'set(CMAKE_%s "%s")\n' "$1" "$2" >> "toolchain.cmake"
@@ -358,6 +377,13 @@ function build_llvm()
 				cp "$f" "clang-cross/bin/"
 			fi
 		done
+
+		show_progress_message "Building libxml2"
+		build_libxml2
+		export PKG_CONFIG_PATH="$(pwd)/usr/lib/pkgconfig"
+		options="${options} -DLLVM_USE_STATIC_LIBXML2=ON \
+			-DLIBXML2_INCLUDE_DIR=\"$(pwd)/usr/include/libxml2\" \
+			-DLIBXML2_STATIC_LIBRARY=\"$(pwd)/usr/lib/libxml2.a\""
 	fi
 
 	show_progress_message "Configuring LLVM ${llvm_version}"
@@ -381,6 +407,9 @@ function build_llvm()
 	if [ -n "$DEFAULT_TARGET" ]; then
 		options="${options} -DLLVM_DEFAULT_TARGET_TRIPLE=${DEFAULT_TARGET}"
 	fi
+
+	echo -e "\n*** LLVM options ***\n"
+	echo $options
 
 	cmake -G Ninja -S ../llvm/llvm $options \
 		-DCMAKE_BUILD_TYPE=Release \
