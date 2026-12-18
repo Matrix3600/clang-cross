@@ -289,6 +289,8 @@ function build_llvm()
 	rm -f toolchain.cmake
 	set_cmake_var SYSTEM_PROCESSOR "${HOST%%-*}"
 
+	local options=""
+
 	if is_linux_host "$HOST"; then
 		set_cmake_var SYSTEM_NAME Linux
 		SYSROOT_NAME="sysroot-${HOST_NAME}"
@@ -304,6 +306,7 @@ function build_llvm()
 		set_cmake_var C_COMPILER clang
 		set_cmake_var CXX_COMPILER clang++
 		set_cmake_var STRIP "$(get_latest_exec_path llvm-strip)"
+		options="${options} -DLLVM_ENABLE_LIBXML2=OFF"
 	else
 		set_cmake_var SYSTEM_NAME Windows
 		SYSROOT_NAME="llvm-mingw"
@@ -375,7 +378,6 @@ function build_llvm()
 	cat toolchain.cmake
 
 	local LLVM_TARGETS="AArch64;ARM;LoongArch;Mips;PowerPC;RISCV;SystemZ;X86"
-	local options=""
 	if [ -n "$DEFAULT_TARGET" ]; then
 		options="${options} -DLLVM_DEFAULT_TARGET_TRIPLE=${DEFAULT_TARGET}"
 	fi
@@ -393,7 +395,6 @@ function build_llvm()
 		-DENABLE_LINKER_BUILD_ID=ON \
 		-DCLANG_DEFAULT_LINKER=lld \
 		-DCLANG_DEFAULT_PIE_ON_LINUX=ON \
-		-DLLVM_ENABLE_LIBXML2=OFF \
 		-DLLVM_ENABLE_EH=ON \
 		-DLLVM_ENABLE_RTTI=ON \
 		-DLLVM_ENABLE_ZLIB=ON

@@ -148,7 +148,7 @@ function get_host_type()
 }
 
 
-function get_latest_exec_path
+function get_latest_exec_path()
 {
 	local exec_name="$1"
 
@@ -209,7 +209,7 @@ function get_llvm_version()
 }
 
 
-function read_target_config
+function read_target_config()
 {
 	local config_file="$1"
 	while IFS= read -r line <&3
