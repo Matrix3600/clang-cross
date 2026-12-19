@@ -18,6 +18,14 @@ MUSL_VER="1.2.6"
 # musl-${MUSL_VER}.tar.gz
 MUSL_SHA256="d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a"
 
+LIBICONV_URL="https://ftp.gnu.org/gnu/libiconv"
+LIBICONV_VER="1.19"
+# libiconv-${LIBICONV_VER}.tar.gz
+LIBICONV_SHA256="88dd96a8c0464eca144fc791ae60cd31cd8ee78321e67397e25fc095c4a19aa6"
+
+LIBXML2_VER="v2.15.4"
+
+
 #
 # LLVM build compilers for canadian builds (make_canadian)
 #

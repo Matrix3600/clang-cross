@@ -176,7 +176,7 @@ function install_build_compiler()
 	local tarname="llvm-clang-${build}-${llvm_version}.tar.xz"
 	if [ ! -f "$tarname" ]; then
 		local url="${CROSS_CLANG_URL}/clang-cross/releases/download/${CROSS_CLANG_LATEST}/${tarname}"
-		if wget -nv -nc -T 120 --tries=20 $options "$url" 2>/dev/null; then
+		if wget -nv -nc -T 120 --tries=20 "$url" 2>/dev/null; then
 			show_progress_message "Downloading llvm-clang-cross compiler for ${build}"
 			echo "${url}"
 		fi
@@ -263,31 +263,75 @@ function build_sysroot()
 }
 
 
-function build_libxml2()
+function build_libiconv()
 {
 	local HOST="$1"
-	local LIBXML2_VER="v2.15.4"
-	local ROOT
-	ROOT=$(pwd)
-	git clone "https://github.com/GNOME/libxml2.git" libxml2-src
-	pushd libxml2-src
-	git checkout "$LIBXML2_VER"
-	./autogen.sh --prefix="${ROOT}/usr" \
-		--host="$HOST" \
-		--target="$HOST" \
-		--enable-static --enable-shared \
-		--without-python --without-icu \
-		--with-zlib --with-lzma \
-		CFLAGS="-fPIC -O2"
+
+	local src_dir="$CROSS_CLANG_TARGET_SOURCE_DIR"
+	local libiconv_tarname="libiconv-${LIBICONV_VER}.tar.gz"
+
+	download_package "$src_dir" \
+		"$LIBICONV_URL" "$libiconv_tarname" "$LIBICONV_SHA256" \
+		"libiconv ${LIBICONV_VER}"
+
+	rm -rf "libiconv-${LIBICONV_VER}"
+	tar -xf "${src_dir}/${libiconv_tarname}"
+	rm -rf "libiconv"
+	mv "libiconv-${LIBICONV_VER}/" "libiconv-src/"
+
+	local rootdir=$(pwd)
+	pushd libiconv-src
+
+	show_progress_message "Building libiconv ${LIBICONV_VER}"
+
+	./configure --host="$HOST" \
+		--prefix="${rootdir}/usr" \
+		--enable-static --disable-shared \
+		CFLAGS="-fPIC -O2" \
+		LDFLAGS="-static"
 	make -j$(nproc)
 	make install
 	popd
+	rm -rf "libiconv-src"
+}
+
+
+function build_libxml2()
+{
+	local HOST="$1"
+
+	build_libiconv "$HOST"
+
+	show_progress_message "Building libxml2 $LIBXML2_VER"
+
+	local rootdir=$(pwd)
+	rm -rf libxml2-src
+	git clone "https://github.com/GNOME/libxml2.git" libxml2-src
+	pushd libxml2-src
+	git checkout "$LIBXML2_VER"
+	./autogen.sh --host="$HOST" \
+		--prefix="${rootdir}/usr" \
+		--enable-static --disable-shared \
+		--without-python --without-icu --without-zlib \
+		CFLAGS="-fPIC -O2 -I${rootdir}/usr/include" \
+		LDFLAGS="-liconv -L${rootdir}/usr/lib"
+	make -j$(nproc)
+	make install
+	popd
+	rm -rf "libxml2-src"
 }
 
 
 function set_cmake_var()
 {
-	printf 'set(CMAKE_%s "%s")\n' "$1" "$2" >> "toolchain.cmake"
+	{
+		printf 'set(CMAKE_%s' "$1"
+		shift
+		for value in "$@"; do
+			printf ' "%s"' "$value"
+		done
+		printf ')\n'
+	} >> "toolchain.cmake"
 }
 
 
@@ -308,29 +352,17 @@ function build_llvm()
 	mkdir build-llvm
 	pushd build-llvm
 
-	rm -f toolchain.cmake
-	set_cmake_var SYSTEM_PROCESSOR "${HOST%%-*}"
-
-	local options=""
+	local rootdir=$(pwd)
 
 	if is_linux_host "$HOST"; then
-		set_cmake_var SYSTEM_NAME Linux
 		SYSROOT_NAME="sysroot-${HOST_NAME}"
-		set_cmake_var SYSROOT "$(pwd)/${SYSROOT_NAME}"
-
 		sudo rm -rf "${SYSROOT_NAME}"
 		sudo tar -xf "../sysroot-${HOST}.tar.xz"
 		if [ ! -d "${SYSROOT_NAME}/usr/lib/${HOST_NAME}" ]; then
 			echo "[ERROR] Host ${HOST_NAME} not found in sysroot usr/lib." >&2
 			return 1
 		fi
-
-		set_cmake_var C_COMPILER clang
-		set_cmake_var CXX_COMPILER clang++
-		set_cmake_var STRIP "$(get_latest_exec_path llvm-strip)"
-		options="${options} -DLLVM_ENABLE_LIBXML2=OFF"
 	else
-		set_cmake_var SYSTEM_NAME Windows
 		SYSROOT_NAME="llvm-mingw"
 		local build
 		build="$(get_build_machine_type)"
@@ -359,17 +391,11 @@ function build_llvm()
 		check_sha256 "$tarname" "$sha256"
 		tar -xf "$tarname"
 		mv "$name" "${SYSROOT_NAME}"
-		export PATH="$(pwd)/${SYSROOT_NAME}/bin:$PATH"
+		export PATH="${rootdir}/${SYSROOT_NAME}/bin:$PATH"
 		if [ ! -d "${SYSROOT_NAME}/${HOST_NAME}" ]; then
 			echo "[ERROR] Host ${HOST_NAME} not supported by llvm-mingw." >&2
 			return 1
 		fi
-
-		set_cmake_var FIND_ROOT_PATH "$(pwd)/${SYSROOT_NAME}/${HOST_NAME}"
-		set_cmake_var GET_RUNTIME_DEPENDENCIES_PLATFORM "windows+pe"
-		set_cmake_var C_COMPILER "${HOST_NAME}-clang"
-		set_cmake_var CXX_COMPILER "${HOST_NAME}-clang++"
-		set_cmake_var STRIP "${HOST_NAME}-strip"
 
 		# Dynamic library for host
 		mkdir -p "clang-cross/bin"
@@ -381,12 +407,43 @@ function build_llvm()
 			fi
 		done
 
-		show_progress_message "Building libxml2"
 		build_libxml2 "$HOST"
-		export PKG_CONFIG_PATH="$(pwd)/usr/lib/pkgconfig"
-		options="${options} -DLLVM_USE_STATIC_LIBXML2=ON \
-			-DLIBXML2_INCLUDE_DIR=\"$(pwd)/usr/include/libxml2\" \
-			-DLIBXML2_STATIC_LIBRARY=\"$(pwd)/usr/lib/libxml2.a\""
+	fi
+
+	rm -rf build
+	mkdir build
+	pushd build
+
+	rm -f toolchain.cmake
+	set_cmake_var SYSTEM_PROCESSOR "${HOST%%-*}"
+
+	local options=()
+
+	if is_linux_host "$HOST"; then
+		set_cmake_var SYSTEM_NAME Linux
+		set_cmake_var SYSROOT "${rootdir}/${SYSROOT_NAME}"
+		set_cmake_var C_COMPILER clang
+		set_cmake_var CXX_COMPILER clang++
+		set_cmake_var STRIP "$(get_latest_exec_path llvm-strip)"
+		options+=("-DLLVM_ENABLE_LIBXML2=OFF")
+	else
+		set_cmake_var SYSTEM_NAME Windows
+		set_cmake_var FIND_ROOT_PATH \
+			"${rootdir}/${SYSROOT_NAME}/${HOST_NAME}" \
+		  "${rootdir}/usr"
+		set_cmake_var GET_RUNTIME_DEPENDENCIES_PLATFORM "windows+pe"
+		set_cmake_var C_COMPILER "${HOST_NAME}-clang"
+		set_cmake_var CXX_COMPILER "${HOST_NAME}-clang++"
+		set_cmake_var STRIP "${HOST_NAME}-strip"
+		set_cmake_var EXE_LINKER_FLAGS_INIT "-L${rootdir}/usr/lib"
+		options+=( \
+			-DLLVM_ENABLE_LIBXML2=ON \
+			-DLLVM_USE_STATIC_LIBXML2=ON \
+			-DLIBXML2_INCLUDE_DIR="${rootdir}/usr/include/libxml2" \
+			-DLIBXML2_LIBRARY="${rootdir}/usr/lib/libxml2.a" \
+			-DLIBXML2_STATIC_DEPS="iconv" \
+		)
+		export PKG_CONFIG_PATH="${rootdir}/usr/lib/pkgconfig"
 	fi
 
 	show_progress_message "Configuring LLVM ${llvm_version}"
@@ -408,16 +465,17 @@ function build_llvm()
 
 	local LLVM_TARGETS="AArch64;ARM;LoongArch;Mips;PowerPC;RISCV;SystemZ;X86"
 	if [ -n "$DEFAULT_TARGET" ]; then
-		options="${options} -DLLVM_DEFAULT_TARGET_TRIPLE=${DEFAULT_TARGET}"
+		options+=("-DLLVM_DEFAULT_TARGET_TRIPLE=${DEFAULT_TARGET}")
 	fi
 
 	echo -e "\n*** LLVM options ***\n"
-	echo $options
+	printf "'%s'\n" "${options[@]}"
+	echo
 
-	cmake -G Ninja -S ../llvm/llvm $options \
+	cmake -G Ninja -S ../../llvm/llvm "${options[@]}" \
 		-DCMAKE_BUILD_TYPE=Release \
-		-DCMAKE_TOOLCHAIN_FILE="$(pwd)/toolchain.cmake" \
-		-DCMAKE_INSTALL_PREFIX="$(pwd)/clang-cross" \
+		-DCMAKE_TOOLCHAIN_FILE="${pwd}/toolchain.cmake" \
+		-DCMAKE_INSTALL_PREFIX="${rootdir}/clang-cross" \
 		-DLLVM_ENABLE_PROJECTS="clang;lld" \
 		-DLLVM_HOST_TRIPLE=${HOST_NAME} \
 		-DLLVM_TARGETS_TO_BUILD="${LLVM_TARGETS}" \
@@ -434,6 +492,8 @@ function build_llvm()
 	show_progress_message "Building LLVM ${llvm_version}"
 
 	ninja install/strip
+
+	popd
 
 	sudo chown -R root:0 clang-cross
 
@@ -465,20 +525,6 @@ function build_target()
 
 	local llvm_version
 	llvm_version="$(get_llvm_version)"
-
-	local src_dir="$CROSS_CLANG_SOURCE_DIR"
-	if [ -z "$src_dir" ]; then
-		src_dir="source-tarballs"
-	fi
-	set +e
-	local source_dir="$(mkdir -p -- "$src_dir" &>/dev/null && \
-		cd -- "$src_dir" &>/dev/null && pwd)"
-	set -e
-	if [ -z "$source_dir" ]; then
-		echo "[ERROR] Source directory invalid (${src_dir})." >&2
-		return 1
-	fi
-	export CROSS_CLANG_TARGET_SOURCE_DIR="$source_dir"
 
 	sudo rm -rf build
 	mkdir build
@@ -543,6 +589,20 @@ if [[ $TARGET != "sysroot" && $TARGET != "llvm" && \
 	echo "[ERROR] Target not supported (${TARGET})." >&2
 	exit 1
 fi
+
+src_dir="$CROSS_CLANG_SOURCE_DIR"
+if [ -z "$src_dir" ]; then
+	src_dir="source-tarballs"
+fi
+set +e
+source_dir="$(mkdir -p -- "$src_dir" &>/dev/null && \
+	cd -- "$src_dir" &>/dev/null && pwd)"
+set -e
+if [ -z "$source_dir" ]; then
+	echo "[ERROR] Source directory invalid (${src_dir})." >&2
+	exit 1
+fi
+export CROSS_CLANG_TARGET_SOURCE_DIR="$source_dir"
 
 llvm_version="$(get_llvm_version)"
 host_type="$(get_host_type "$HOST")"
