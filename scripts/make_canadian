@@ -276,7 +276,7 @@ function build_libiconv()
 
 	rm -rf "libiconv-${LIBICONV_VER}"
 	tar -xf "${src_dir}/${libiconv_tarname}"
-	rm -rf "libiconv"
+	rm -rf "libiconv-src"
 	mv "libiconv-${LIBICONV_VER}/" "libiconv-src/"
 
 	local rootdir=$(pwd)
@@ -302,14 +302,24 @@ function build_libxml2()
 
 	build_libiconv "$HOST"
 
-	show_progress_message "Building libxml2 $LIBXML2_VER"
+	local src_dir="$CROSS_CLANG_TARGET_SOURCE_DIR"
+	local libxml2_tarname="libxml2-${LIBXML2_VER}.tar.xz"
+
+	download_package "$src_dir" \
+		"$LIBXML2_URL" "$libxml2_tarname" "$LIBXML2_SHA256" \
+		"libxml2 ${LIBXML2_VER}"
+
+	rm -rf "libxml2-${LIBXML2_VER}"
+	tar -xf "${src_dir}/${libxml2_tarname}"
+	rm -rf "libxml2-src"
+	mv "libxml2-${LIBXML2_VER}/" "libxml2-src/"
 
 	local rootdir=$(pwd)
-	rm -rf libxml2-src
-	git clone "https://github.com/GNOME/libxml2.git" libxml2-src
 	pushd libxml2-src
-	git checkout "$LIBXML2_VER"
-	./autogen.sh --host="$HOST" \
+
+	show_progress_message "Building libxml2 $LIBXML2_VER"
+
+	./configure --host="$HOST" \
 		--prefix="${rootdir}/usr" \
 		--enable-static --disable-shared \
 		--without-python --without-icu --without-zlib \
