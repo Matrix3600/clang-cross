@@ -504,6 +504,10 @@ function build_llvm()
 
 	ninja install/strip
 
+	show_progress_message "Building llvm-mt"
+
+	ninja llvm-mt
+
 	popd
 
 	sudo chown -R root:0 clang-cross
