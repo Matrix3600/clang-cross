@@ -436,6 +436,7 @@ function build_llvm()
 		set_cmake_var CXX_COMPILER "${HOST_NAME}-clang++"
 		set_cmake_var STRIP "${HOST_NAME}-strip"
 		set_cmake_var EXE_LINKER_FLAGS_INIT "-L${rootdir}/usr/lib"
+		set_cmake_var SHARED_LINKER_FLAGS_INIT "-L${rootdir}/usr/lib"
 		options+=( \
 			-DLLVM_ENABLE_LIBXML2=ON \
 			-DLLVM_USE_STATIC_LIBXML2=ON \
