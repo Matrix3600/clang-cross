@@ -18,6 +18,17 @@ MUSL_VER="1.2.6"
 # musl-${MUSL_VER}.tar.gz
 MUSL_SHA256="d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a"
 
+LIBICONV_URL="https://ftp.gnu.org/gnu/libiconv"
+LIBICONV_VER="1.19"
+# libiconv-${LIBICONV_VER}.tar.gz
+LIBICONV_SHA256="88dd96a8c0464eca144fc791ae60cd31cd8ee78321e67397e25fc095c4a19aa6"
+
+LIBXML2_URL="https://download.gnome.org/sources/libxml2/2.15"
+LIBXML2_VER="2.15.4"
+# libxml2-${LIBXML2_VER}.tar.xz
+LIBXML2_SHA256="98087fd181d9070724f3fbc65c7377db03038eb92bd882374daff44940138821"
+
+
 #
 # LLVM build compilers for canadian builds (make_canadian)
 #
@@ -45,6 +56,7 @@ function download_package()
 	local filename="$3"
 	local sha256="$4"
 	local display_name="$5"
+	local options="$6"
 	if [ ! -f "${dest_dir}/${filename}" ]; then
 		if [ "$display_name" != "-" ]; then
 			if [ -z "$display_name" ]; then
@@ -52,11 +64,14 @@ function download_package()
 			fi
 			show_progress_message "Downloading ${display_name}"
 		fi
+		if [ -z "$options" ]; then
+			options="--progress=dot:binary"
+		fi
 		local success=false
 		for mirror in $mirrors; do
 			echo "From ${mirror}"
 			local url="${mirror%/}/${filename}"
-			if wget -nv -T 120 --tries=5 -nc --progress=dot:binary -P "$dest_dir" "$url" && \
+			if wget -nv -T 120 --tries=5 -nc $options -P "$dest_dir" "$url" && \
 					check_sha256 "${dest_dir}/${filename}" "$sha256" ; then
 				success=true
 				break
@@ -148,7 +163,7 @@ function get_host_type()
 }
 
 
-function get_latest_exec_path
+function get_latest_exec_path()
 {
 	local exec_name="$1"
 
@@ -209,7 +224,7 @@ function get_llvm_version()
 }
 
 
-function read_target_config
+function read_target_config()
 {
 	local config_file="$1"
 	while IFS= read -r line <&3
