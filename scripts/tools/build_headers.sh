@@ -96,9 +96,10 @@ download_package "$src_dir" "$(get_mirrors "linux" "$version")" \
 	"$linux_tarname" "$sha256" "kernel headers ${version}"
 
 name=${linux_tarname%%.tar*}
-rm -rf "${name}"
+rm -rf "$name"
 tar -xf "${src_dir}/${linux_tarname}"
-mv "${name}/" "linux/"
+rm -rf "linux"
+mv "$name" "linux"
 
 sudo find "clang-cross" -exec chmod a+w {} \;
 

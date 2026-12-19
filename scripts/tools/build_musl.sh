@@ -32,9 +32,11 @@ if [ ! -f musl/Makefile ]; then
 	download_package "$src_dir" \
 		"$MUSL_URL" "$musl_tarname" "$MUSL_SHA256" "musl ${MUSL_VER}"
 
-	rm -rf "musl-${MUSL_VER}"
+	name=${musl_tarname%%.tar*}
+	rm -rf "$name"
 	tar -xf "${src_dir}/${musl_tarname}"
-	mv "musl-${MUSL_VER}/" "musl/"
+	rm -rf "musl"
+	mv "$name" "musl"
 
 	# Patch
 	pushd "musl" >/dev/null
