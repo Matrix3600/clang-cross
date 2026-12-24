@@ -4,7 +4,135 @@
 
 set -e -o pipefail
 
-. "$(dirname "$0")/tools/common.sh"
+INCLUDE_DIR="$(dirname -- "$0")/tools"
+. "${INCLUDE_DIR}/common.sh"
+. "${INCLUDE_DIR}/libraries.sh"
+. "${INCLUDE_DIR}/build_target.sh"
+
+
+function main
+{
+	OPT_WITH_LIBICONV=""
+	OPT_WITH_LIBXML2=""
+
+	local args=("")
+	local opt_end="false"
+	while [ $# -gt 0 ]; do
+		if ! $opt_end && [[ $1 =~ ^-. ]]; then
+			case ${1:1} in
+				-with-libiconv) OPT_WITH_LIBICONV="1";;
+				-with-libxml2) OPT_WITH_LIBXML2="1";;
+				-) opt_end="true";;
+				*)
+					echo "[ERROR] Invalid option $1."
+					exit 1
+			esac
+		else
+			args+=($1)
+		fi
+		shift
+	done
+	unset args[0]
+
+	if [ ${#args[@]} -gt 3 ]; then
+		echo "[ERROR] Too many arguments." >&2
+		exit 1
+	fi
+
+	local HOST="${args[1]}"
+	local TARGET="${args[2]}"
+	local DEFAULT_TARGET="${args[3]}"
+
+	if [ -z "$HOST" ]; then
+		echo "[ERROR] Host is missing." >&2
+		exit 1
+	fi
+
+	if [ -z "$TARGET" ]; then
+		echo "[ERROR] Target is missing." >&2
+		exit 1
+	fi
+
+	if [[ $TARGET != "sysroot" && $TARGET != "llvm" && \
+			! -f "targets/${TARGET}/config" ]]; then
+		echo "[ERROR] Target not supported (${TARGET})." >&2
+		exit 1
+	fi
+
+	BUILD_COMPILER_DIR=""
+
+	local src_dir="$CROSS_CLANG_SOURCE_DIR"
+	if [ -z "$src_dir" ]; then
+		src_dir="source-tarballs"
+	fi
+	set +e
+	local source_dir="$(mkdir -p -- "$src_dir" &>/dev/null && \
+		cd -- "$src_dir" &>/dev/null && pwd)"
+	set -e
+	if [ -z "$source_dir" ]; then
+		echo "[ERROR] Source directory invalid (${src_dir})." >&2
+		exit 1
+	fi
+	export CROSS_CLANG_TARGET_SOURCE_DIR="$source_dir"
+
+	local llvm_version="$(get_llvm_version)"
+	local host_type="$(get_host_type "$HOST")"
+	local llvm_prefix="llvm-clang-${host_type}"
+
+	local llvm_tarname
+	if [ -n "$DEFAULT_TARGET" ]; then
+		llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
+	else
+		llvm_tarname="${llvm_prefix}-${llvm_version}.tar.xz"
+		if [ ! -f "$llvm_tarname" ]; then
+			for name in ${llvm_prefix}_*-${llvm_version}.tar.xz; do
+				if [[ -f $name && $name =~ ^${llvm_prefix}_(.+)-${llvm_version}\.tar\.xz$ ]]; then
+					DEFAULT_TARGET=${BASH_REMATCH[1]}
+					llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
+					break
+				fi
+			done
+		fi
+	fi
+
+	if [[ $CROSS_CLANG_RESUME == "true" && ! -f "$llvm_tarname" ]]; then
+		local url="${CROSS_CLANG_URL}/clang-cross/releases/download/${CROSS_CLANG_LATEST}/${llvm_tarname}"
+		wget -nv -nc -T 120 --tries=20 "$url" 2>/dev/null || true
+	fi
+
+	if [[ -z $DEFAULT_TARGET && ! -f "$llvm_tarname" && \
+			$TARGET != "sysroot" && $TARGET != "llvm" ]]; then
+		DEFAULT_TARGET=$TARGET
+		llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
+	fi
+
+	local modules=""
+	if is_linux_host "$HOST" && [[ ! -f "sysroot-${HOST}.tar.xz" && \
+			! -f "$llvm_tarname" ]]; then
+		modules="${modules} sysroot"
+	fi
+	if [[ $TARGET != "sysroot" && ! -f "$llvm_tarname" ]]; then
+		modules="${modules} llvm"
+	fi
+	if [[ $TARGET != "sysroot" && $TARGET != "llvm" ]]; then
+		modules="${modules} ${TARGET}"
+	fi
+
+	install_packages "$modules" "$HOST"
+	install_build_compiler "$modules" "$HOST"
+
+	for module in $modules; do
+		case $module in
+			sysroot)  build_sysroot "$HOST" ;;
+			llvm)     build_llvm "$HOST" "$DEFAULT_TARGET" ;;
+			*)        make_toolchain "$HOST" "$TARGET" "$DEFAULT_TARGET" ;;
+		esac
+	done
+
+	rm -rf build-compiler
+
+	echo -e "\nDone.\n"
+}
 
 
 #
@@ -14,7 +142,7 @@ set -e -o pipefail
 #
 # Rename conflicting filenames in include directives.
 #
-function rename_includes()
+function rename_includes
 {
 	if [ -n "$2" ]; then
 		local pattern=""
@@ -31,7 +159,7 @@ function rename_includes()
 #
 # Rename conflicting files.
 #
-function rename_files_windows()
+function rename_files_windows
 {
 	local rename_file_list="\
 		netfilter/xt_connmark \
@@ -61,7 +189,7 @@ function rename_files_windows()
 }
 
 
-function is_linux_host()
+function is_linux_host
 {
 	if [[ $1 =~ mingw ]]; then
 		return 1	# false
@@ -71,7 +199,7 @@ function is_linux_host()
 }
 
 
-function install_packages()
+function install_packages
 {
 	local MODULES="$1"
 	local HOST="$2"
@@ -91,32 +219,32 @@ function install_packages()
 		build-essential \
 		ca-certificates \
 		cmake \
-		libz-dev \
+		zlib1g-dev \
 		ninja-build \
 		python3 \
 	"
 	for module in $MODULES; do
 		case $module in
-			llvm)
-				packages="${packages} ${llvm_packages}"
-				;;
-			sysroot)
+		llvm)
+			packages="${packages} ${llvm_packages}"
+			;;
+		sysroot)
+			packages="${packages} \
+				binfmt-support \
+				debootstrap \
+				${qemu_package} \
+			"
+			;;
+		*)	# Targets
+			packages="${packages} \
+				${llvm_packages} \
+				patch"
+			if ! is_linux_host "$HOST"; then
 				packages="${packages} \
-					binfmt-support \
-					debootstrap \
-					${qemu_package} \
+					7zip \
 				"
-				;;
-			*)	# Targets
-				packages="${packages} \
-					${llvm_packages} \
-					patch"
-				if ! is_linux_host "$HOST"; then
-					packages="${packages} \
-						7zip \
-					"
-				fi
-				;;
+			fi
+			;;
 		esac
 	done
 
@@ -125,10 +253,13 @@ function install_packages()
 }
 
 
-function install_build_compiler()
+function install_build_compiler
 {
+	# Output: BUILD_COMPILER_DIR
+
 	local MODULES="$1"
 	local HOST="$2"
+	BUILD_COMPILER_DIR=""
 
 	local llvm_version
 	llvm_version="$(get_llvm_version)"
@@ -136,13 +267,13 @@ function install_build_compiler()
 	local install_needed=false
 	for module in $MODULES; do
 		case $module in
-			sysroot) ;;
-			llvm)
-				if is_linux_host "$HOST"; then
-					install_needed=true
-				fi
-				;;
-			*-musl*) install_needed=true ;;
+		sysroot) ;;
+		llvm)
+			if is_linux_host "$HOST"; then
+				install_needed=true
+			fi
+			;;
+		*-musl*) install_needed=true ;;
 		esac
 	done
 
@@ -156,18 +287,18 @@ function install_build_compiler()
 	local llvm_name
 	local llvm_sha256
 	case $build in
-		linux-x64)
-			llvm_name="LLVM-${LLVM_VER}-Linux-X64"
-			llvm_sha256=$LLVM_X64_SHA256
-			;;
-		linux-arm64)
-			llvm_name="LLVM-${LLVM_VER}-Linux-ARM64"
-			llvm_sha256=$LLVM_ARM64_SHA256
-			;;
-		*)
-			echo "Build machine not supported (${build})."
-			return 1
-			;;
+	linux-x64)
+		llvm_name="LLVM-${LLVM_VER}-Linux-X64"
+		llvm_sha256=$LLVM_X64_SHA256
+		;;
+	linux-arm64)
+		llvm_name="LLVM-${LLVM_VER}-Linux-ARM64"
+		llvm_sha256=$LLVM_ARM64_SHA256
+		;;
+	*)
+		echo "Build machine not supported (${build})."
+		return 1
+		;;
 	esac
 
 	sudo rm -rf build-compiler
@@ -185,7 +316,7 @@ function install_build_compiler()
 		mkdir build-compiler
 		pushd build-compiler
 		tar -xf "../${tarname}"
-		llvm_bin_path="$(pwd)/clang-cross/bin"
+		BUILD_COMPILER_DIR="$(pwd)/clang-cross"
 		popd
 	else
 		if [[ $(clang --version 2>/dev/null) =~ clang\ version\ ${LLVM_VER} ]]; then
@@ -194,30 +325,91 @@ function install_build_compiler()
 		local tarname="${llvm_name}.tar.zst"
 		local url="${LLVM_URL}/llvm-project/releases/download/llvmorg-${LLVM_VER}"
 		local src_dir="$CROSS_CLANG_TARGET_SOURCE_DIR"
-		local options=""
+		local options=()
 		if tty -s; then
-			options="--show-progress"
+			options+=(--progress=bar --show-progress)
 		fi
 
 		download_package "$src_dir" \
 			"$url" "$tarname" "$llvm_sha256" \
 			"LLVM ${LLVM_VER} release" \
-			"$options"
+			"${options[@]}"
 
 		show_progress_message "Extracting LLVM ${LLVM_VER} release"
 		mkdir build-compiler
 		pushd build-compiler
 		tar --use-compress-program="zstd -M1024M" -xf "${src_dir}/${tarname}"
 		mv "$llvm_name" "llvm-${LLVM_VER}"
-		llvm_bin_path="$(pwd)/llvm-${LLVM_VER}/bin"
+		BUILD_COMPILER_DIR="$(pwd)/llvm-${LLVM_VER}"
 		popd
 	fi
 
-	export PATH="${llvm_bin_path}:$PATH"
+	export PATH="${BUILD_COMPILER_DIR}/bin:$PATH"
 }
 
 
-function build_sysroot()
+function install_build_compiler_for_windows_host
+{
+	local install_dir="$1"
+
+	local build
+	build="$(get_build_machine_type)"
+	local name
+	local sha256
+	case $build in
+	linux-x64)
+		name="llvm-mingw-${LLVM_MINGW_VER}-ucrt-ubuntu-${LLVM_MINGW_UBNT_VER}-x86_64"
+		sha256=$LLVM_MINGW_X64_SHA256
+		;;
+	linux-arm64)
+		name="llvm-mingw-${LLVM_MINGW_VER}-ucrt-ubuntu-${LLVM_MINGW_UBNT_VER}-aarch64"
+		sha256=$LLVM_MINGW_ARM64_SHA256
+		;;
+	*)
+		echo "Build machine not supported (${build})."
+		return 1
+		;;
+	esac
+
+	local tarname="${name}.tar.xz"
+	local url="${LLVM_MINGW_URL}/llvm-mingw/releases/download/${LLVM_MINGW_VER}"
+	local src_dir="$CROSS_CLANG_TARGET_SOURCE_DIR"
+
+	download_package "$src_dir" \
+		"$url" "$tarname" "$sha256" \
+		"LLVM-MinGW ${LLVM_MINGW_VER} release"
+
+	rm -rf "$name"
+	tar -xf "${src_dir}/${tarname}"
+	rm -rf "$install_dir"
+	mv "$name" "$install_dir"
+
+	export PATH="$(pwd)/${install_dir}/bin:$PATH"
+}
+
+
+function install_host_libraries
+{
+	local HOST="$1"
+
+	if is_linux_host "$HOST"; then
+		USE_LIBICONV="off"
+		USE_LIBXML2="off"
+		USE_ZLIB="static"
+		if [ "$OPT_WITH_LIBXML2" == 1 ]; then USE_LIBXML2="static"; fi
+	else
+		USE_LIBICONV="off"
+		USE_LIBXML2="static"
+		USE_ZLIB="static"
+	fi
+	if [ "$OPT_WITH_LIBICONV" == 1 ]; then USE_LIBICONV="static"; fi
+
+	build_zlib "$HOST"
+	build_libxml2 "$HOST"
+}
+
+
+function build_sysroot
 {
 	local HOST="$1"
 	local HOST_NAME
@@ -226,22 +418,22 @@ function build_sysroot()
 	local suite
 
 	case $HOST_NAME in
-		aarch64-linux-*)
-			arch_name="arm64"
-			suite="stable"
-			;;
-		riscv64-linux-*)
-			arch_name="riscv64"
-			suite="unstable"
-			;;
-		x86_64-linux-*)
-			arch_name="amd64"
-			suite="stable"
-			;;
-		*)
-			echo "Host not supported (${HOST})."
-			return 1
-			;;
+	aarch64-linux-*)
+		arch_name="arm64"
+		suite="stable"
+		;;
+	riscv64-linux-*)
+		arch_name="riscv64"
+		suite="unstable"
+		;;
+	x86_64-linux-*)
+		arch_name="amd64"
+		suite="stable"
+		;;
+	*)
+		echo "Host not supported (${HOST})."
+		return 1
+		;;
 	esac
 	local SYSROOT_NAME="sysroot-${HOST_NAME}"
 
@@ -264,7 +456,7 @@ function build_sysroot()
 }
 
 
-function set_cmake_var()
+function set_cmake_var
 {
 	{
 		printf 'set(CMAKE_%s' "$1"
@@ -277,11 +469,10 @@ function set_cmake_var()
 }
 
 
-function build_llvm()
+function build_llvm
 {
 	local HOST="$1"
 	local DEFAULT_TARGET="$2"
-	local SCRIPTS="$(pwd)/scripts/tools"
 
 	local HOST_NAME
 	HOST_NAME="$(sed 's/-unknown//g' <<< "$HOST")"
@@ -294,7 +485,9 @@ function build_llvm()
 	mkdir -p build-llvm
 	pushd build-llvm
 
-	local rootdir=$(pwd)
+	local rootdir="$(pwd)"
+	local saved_path="$PATH"
+	local saved_pkg_config_path="$PKG_CONFIG_PATH"
 
 	if is_linux_host "$HOST"; then
 		SYSROOT_NAME="sysroot-${HOST_NAME}"
@@ -304,41 +497,19 @@ function build_llvm()
 			echo "[ERROR] Host ${HOST_NAME} not found in sysroot usr/lib." >&2
 			return 1
 		fi
+		if [ -z "$BUILD_COMPILER_DIR" ]; then
+			echo "[ERROR] Build compiler not installed." >&2
+			return 1
+		fi
+		local CLANG_ARGS="-fuse-ld=lld"
+		if [ -f "../targets/${HOST}/config" ]; then
+			CLANG_ARGS+=" $(read_target_config "../targets/${HOST}/config")"
+		fi
+		finalize_toolchain "${BUILD_COMPILER_DIR}/bin" "$HOST_NAME" \
+			"${rootdir}/${SYSROOT_NAME}" "$CLANG_ARGS"
 	else
 		SYSROOT_NAME="llvm-mingw"
-		local build
-		build="$(get_build_machine_type)"
-		local name
-		local sha256
-		case $build in
-			linux-x64)
-				name="llvm-mingw-${LLVM_MINGW_VER}-ucrt-ubuntu-${LLVM_MINGW_UBNT_VER}-x86_64"
-				sha256=$LLVM_MINGW_X64_SHA256
-				;;
-			linux-arm64)
-				name="llvm-mingw-${LLVM_MINGW_VER}-ucrt-ubuntu-${LLVM_MINGW_UBNT_VER}-aarch64"
-				sha256=$LLVM_MINGW_ARM64_SHA256
-				;;
-			*)
-				echo "Build machine not supported (${build})."
-				return 1
-				;;
-		esac
-
-		local tarname="${name}.tar.xz"
-		local url="${LLVM_MINGW_URL}/llvm-mingw/releases/download/${LLVM_MINGW_VER}"
-		local src_dir="$CROSS_CLANG_TARGET_SOURCE_DIR"
-
-		download_package "$src_dir" \
-			"$url" "$tarname" "$sha256" \
-			"LLVM-MinGW ${LLVM_MINGW_VER} release"
-
-		rm -rf "$name"
-		tar -xf "${src_dir}/${tarname}"
-		rm -rf "$SYSROOT_NAME"
-		mv "$name" "$SYSROOT_NAME"
-
-		export PATH="${rootdir}/${SYSROOT_NAME}/bin:$PATH"
+		install_build_compiler_for_windows_host "$SYSROOT_NAME"
 		if [ ! -d "${SYSROOT_NAME}/${HOST_NAME}" ]; then
 			echo "[ERROR] Host ${HOST_NAME} not supported by llvm-mingw." >&2
 			return 1
@@ -353,9 +524,9 @@ function build_llvm()
 				cp "$f" "clang-cross/bin/"
 			fi
 		done
-
-		"${SCRIPTS}/build_libxml2.sh" "$HOST"
 	fi
+
+	install_host_libraries "$HOST_NAME"
 
 	rm -rf build
 	mkdir build
@@ -364,35 +535,50 @@ function build_llvm()
 	rm -f toolchain.cmake
 	set_cmake_var SYSTEM_PROCESSOR "${HOST%%-*}"
 
-	local options=()
-
 	if is_linux_host "$HOST"; then
 		set_cmake_var SYSTEM_NAME Linux
 		set_cmake_var SYSROOT "${rootdir}/${SYSROOT_NAME}"
+		set_cmake_var FIND_ROOT_PATH \
+			"${rootdir}/${SYSROOT_NAME}/${HOST_NAME}" \
+			"${rootdir}/usr"
 		set_cmake_var C_COMPILER clang
 		set_cmake_var CXX_COMPILER clang++
 		set_cmake_var STRIP "$(get_latest_exec_path llvm-strip)"
-		options+=(-DLLVM_ENABLE_LIBXML2=OFF)
+		set_cmake_var EXE_LINKER_FLAGS_INIT "-L${rootdir}/usr/lib"
+		set_cmake_var SHARED_LINKER_FLAGS_INIT "-L${rootdir}/usr/lib"
 	else
 		set_cmake_var SYSTEM_NAME Windows
 		set_cmake_var FIND_ROOT_PATH \
 			"${rootdir}/${SYSROOT_NAME}/${HOST_NAME}" \
-		  "${rootdir}/usr"
+			"${rootdir}/usr"
 		set_cmake_var GET_RUNTIME_DEPENDENCIES_PLATFORM "windows+pe"
 		set_cmake_var C_COMPILER "${HOST_NAME}-clang"
 		set_cmake_var CXX_COMPILER "${HOST_NAME}-clang++"
 		set_cmake_var STRIP "${HOST_NAME}-strip"
 		set_cmake_var EXE_LINKER_FLAGS_INIT "-L${rootdir}/usr/lib"
 		set_cmake_var SHARED_LINKER_FLAGS_INIT "-L${rootdir}/usr/lib"
-		options+=( \
-			-DLLVM_ENABLE_LIBXML2=ON \
-			-DLLVM_USE_STATIC_LIBXML2=ON \
-			-DLIBXML2_INCLUDE_DIR="${rootdir}/usr/include/libxml2" \
-			-DLIBXML2_LIBRARY="${rootdir}/usr/lib/libxml2.a" \
-			-DLIBXML2_STATIC_DEPS="iconv" \
-		)
-		export PKG_CONFIG_PATH="${rootdir}/usr/lib/pkgconfig"
 	fi
+
+	local options=()
+	case $USE_LIBXML2 in
+		shared)
+			options+=(-DLLVM_ENABLE_LIBXML2=ON);;
+		static)
+			options+=(-DLLVM_ENABLE_LIBXML2=ON \
+				-DLLVM_USE_STATIC_LIBXML2=ON);;
+		*)
+			options+=(-DLLVM_ENABLE_LIBXML2=OFF);;
+	esac
+	case $USE_ZLIB in
+		shared)
+			options+=(-DLLVM_ENABLE_ZLIB=ON);;
+		static)
+			options+=(-DLLVM_ENABLE_ZLIB=ON \
+				-DZLIB_USE_STATIC_LIBS=ON \
+				-DZLIB_ROOT="${rootdir}/usr");;
+		*)
+			options+=(-DLLVM_ENABLE_ZLIB=OFF)
+	esac
 
 	show_progress_message "Configuring LLVM ${llvm_version}"
 
@@ -434,13 +620,14 @@ function build_llvm()
 		-DCLANG_DEFAULT_LINKER=lld \
 		-DCLANG_DEFAULT_PIE_ON_LINUX=ON \
 		-DLLVM_ENABLE_EH=ON \
-		-DLLVM_ENABLE_RTTI=ON \
-		-DLLVM_ENABLE_ZLIB=OFF
+		-DLLVM_ENABLE_RTTI=ON
 
 	show_progress_message "Building LLVM ${llvm_version}"
 
 	ninja install/strip
 
+	export PATH="$saved_path"
+	export PKG_CONFIG_PATH="$saved_pkg_config_path"
 	popd
 
 	sudo chown -R root:0 clang-cross
@@ -464,12 +651,11 @@ function build_llvm()
 }
 
 
-function build_target()
+function make_toolchain
 {
 	local HOST="$1"
 	local TARGET="$2"
 	local DEFAULT_TARGET="$3"
-	local SCRIPTS="$(pwd)/scripts/tools"
 
 	local llvm_version
 	llvm_version="$(get_llvm_version)"
@@ -487,7 +673,7 @@ function build_target()
 	fi
 	tar -xf "$name"
 
-	"${SCRIPTS}/build_target.sh" "$TARGET" "" "$DEFAULT_TARGET"
+	build_target "$TARGET" "" "$DEFAULT_TARGET"
 
 	if ! is_linux_host "$HOST"; then
 		rename_files_windows "clang-cross/${TARGET}"
@@ -518,93 +704,4 @@ function build_target()
 }
 
 
-HOST=$1
-TARGET=$2
-DEFAULT_TARGET=$3
-
-if [ -z "$HOST" ]; then
-	echo "[ERROR] Host is missing." >&2
-	exit 1
-fi
-
-if [ -z "$TARGET" ]; then
-	echo "[ERROR] Target is missing." >&2
-	exit 1
-fi
-
-if [[ $TARGET != "sysroot" && $TARGET != "llvm" && \
-		! -f "targets/${TARGET}/config" ]]; then
-	echo "[ERROR] Target not supported (${TARGET})." >&2
-	exit 1
-fi
-
-src_dir="$CROSS_CLANG_SOURCE_DIR"
-if [ -z "$src_dir" ]; then
-	src_dir="source-tarballs"
-fi
-set +e
-source_dir="$(mkdir -p -- "$src_dir" &>/dev/null && \
-	cd -- "$src_dir" &>/dev/null && pwd)"
-set -e
-if [ -z "$source_dir" ]; then
-	echo "[ERROR] Source directory invalid (${src_dir})." >&2
-	exit 1
-fi
-export CROSS_CLANG_TARGET_SOURCE_DIR="$source_dir"
-
-llvm_version="$(get_llvm_version)"
-host_type="$(get_host_type "$HOST")"
-llvm_prefix="llvm-clang-${host_type}"
-
-if [ -n "$DEFAULT_TARGET" ]; then
-	llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
-else
-	llvm_tarname="${llvm_prefix}-${llvm_version}.tar.xz"
-	if [ ! -f "$llvm_tarname" ]; then
-		for name in ${llvm_prefix}_*-${llvm_version}.tar.xz; do
-			if [[ -f $name && $name =~ ^${llvm_prefix}_(.+)-${llvm_version}\.tar\.xz$ ]]; then
-				DEFAULT_TARGET=${BASH_REMATCH[1]}
-				llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
-				break
-			fi
-		done
-	fi
-fi
-
-if [[ $CROSS_CLANG_RESUME == "true" && ! -f "$llvm_tarname" ]]; then
-	url="${CROSS_CLANG_URL}/clang-cross/releases/download/${CROSS_CLANG_LATEST}/${llvm_tarname}"
-	wget -nv -nc -T 120 --tries=20 "$url" 2>/dev/null || true
-fi
-
-if [[ -z $DEFAULT_TARGET && ! -f "$llvm_tarname" && \
-		$TARGET != "sysroot" && $TARGET != "llvm" ]]; then
-	DEFAULT_TARGET=$TARGET
-	llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
-fi
-
-modules=""
-if is_linux_host "$HOST" && [[ ! -f "sysroot-${HOST}.tar.xz" && \
-		! -f "$llvm_tarname" ]]; then
-	modules="${modules} sysroot"
-fi
-if [[ $TARGET != "sysroot" && ! -f "$llvm_tarname" ]]; then
-	modules="${modules} llvm"
-fi
-if [[ $TARGET != "sysroot" && $TARGET != "llvm" ]]; then
-	modules="${modules} ${TARGET}"
-fi
-
-install_packages "$modules" "$HOST"
-install_build_compiler "$modules" "$HOST"
-
-for module in $modules; do
-	case $module in
-		sysroot)  build_sysroot "$HOST" ;;
-		llvm)     build_llvm "$HOST" "$DEFAULT_TARGET" ;;
-		*)        build_target "$HOST" "$TARGET" "$DEFAULT_TARGET" ;;
-	esac
-done
-
-rm -rf build-compiler
-
-echo -e "\nDone.\n"
+main "$@"

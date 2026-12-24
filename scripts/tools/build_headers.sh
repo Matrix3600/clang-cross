@@ -1,11 +1,52 @@
 #!/usr/bin/env bash
 
-set -e -o pipefail
+INCLUDE_DIR=${INCLUDE_DIR:-$(dirname -- "$0")/tools}
+. "${INCLUDE_DIR}/common.sh"
 
-. "$(dirname "$0")/common.sh"
+
+function build_headers
+{
+	local TARGET="$1"
+
+	if [ -z "$TARGET" ]; then
+		echo "[ERROR] Target is missing." >&2
+		return 1
+	fi
+
+	if [ ! -d "$CROSS_CLANG_TARGET_SOURCE_DIR" ]; then
+		echo "[ERROR] Source directory invalid (${CROSS_CLANG_TARGET_SOURCE_DIR})." >&2
+		return 1
+	fi
+
+	local BUILD_DIR="$(pwd)"
+	local SYSROOT_DIR="$(pwd)/clang-cross/${TARGET}/sysroot"
+
+	local version="$LINUX_VER"
+	local sha256="$LINUX_SHA256"
+
+	local src_dir="$CROSS_CLANG_TARGET_SOURCE_DIR"
+	local linux_tarname="linux-${version}.tar.xz"
+
+	download_package "$src_dir" "$(get_mirrors "linux" "$version")" \
+		"$linux_tarname" "$sha256" "kernel headers ${version}"
+
+	local name="${linux_tarname%%.tar*}"
+	rm -rf "$name"
+	tar -xf "${src_dir}/${linux_tarname}"
+	rm -rf "linux"
+	mv "$name" "linux"
+
+	sudo find "clang-cross" -exec chmod a+w {} \;
+
+	install_kernel_headers "$TARGET"
+
+	cat <<-EOF > "${SYSROOT_DIR}/usr/include/sgidefs.h"
+		#include <asm/sgidefs.h> // Redirected by ct-ng
+	EOF
+}
 
 
-install_kernel_headers()
+function install_kernel_headers
 {
 	local TARGET="$1"
 
@@ -26,7 +67,7 @@ install_kernel_headers()
 		*)
 			echo "[ERROR] Target not supported (${TARGET})." >&2
 			return 1
-		;;
+			;;
 	esac
 
 	mkdir -p "${BUILD_DIR}/build-kernel-headers"
@@ -36,16 +77,16 @@ install_kernel_headers()
 	local system
 	system="$(get_build_machine_type)"
 	case ${system%%-*} in
-		macos)
-			# On macOS, some headers required for the installation are missing;
-			# we have to provide them.
-			CPATH="$(brew --prefix libelf)/include${CPATH:+:}${CPATH}"
-			CPATH="$(dirname "$0")/headers:${CPATH}"
-			export CPATH
-			PATH="$(brew --prefix gnu-sed)/libexec/gnubin:$PATH"
-			PATH="$(brew --prefix make)/libexec/gnubin:$PATH"
-			PATH="$(brew --prefix llvm)/bin:$(brew --prefix lld)/bin:$PATH"
-			export PATH
+	macos)
+		# On macOS, some headers required for the installation are missing;
+		# we have to provide them.
+		CPATH="$(brew --prefix libelf)/include${CPATH:+:}${CPATH}"
+		CPATH="$(dirname -- "$0")/headers:${CPATH}"
+		export CPATH
+		PATH="$(brew --prefix gnu-sed)/libexec/gnubin:$PATH"
+		PATH="$(brew --prefix make)/libexec/gnubin:$PATH"
+		PATH="$(brew --prefix llvm)/bin:$(brew --prefix lld)/bin:$PATH"
+		export PATH
 		;;
 	esac
 
@@ -69,42 +110,3 @@ install_kernel_headers()
 		\) \
 		-exec rm {} \;
 }
-
-
-TARGET=$1
-
-if [ -z "$TARGET" ]; then
-	echo "[ERROR] Target is missing." >&2
-	exit 1
-fi
-
-if [ ! -d "$CROSS_CLANG_TARGET_SOURCE_DIR" ]; then
-	echo "[ERROR] Source directory invalid (${CROSS_CLANG_TARGET_SOURCE_DIR})." >&2
-	exit 1
-fi
-
-BUILD_DIR="$(pwd)"
-SYSROOT_DIR="$(pwd)/clang-cross/${TARGET}/sysroot"
-
-version=$LINUX_VER
-sha256=$LINUX_SHA256
-
-src_dir="$CROSS_CLANG_TARGET_SOURCE_DIR"
-linux_tarname="linux-${version}.tar.xz"
-
-download_package "$src_dir" "$(get_mirrors "linux" "$version")" \
-	"$linux_tarname" "$sha256" "kernel headers ${version}"
-
-name=${linux_tarname%%.tar*}
-rm -rf "$name"
-tar -xf "${src_dir}/${linux_tarname}"
-rm -rf "linux"
-mv "$name" "linux"
-
-sudo find "clang-cross" -exec chmod a+w {} \;
-
-install_kernel_headers "$TARGET"
-
-cat <<-EOF > "${SYSROOT_DIR}/usr/include/sgidefs.h"
-	#include <asm/sgidefs.h> // Redirected by ct-ng
-EOF

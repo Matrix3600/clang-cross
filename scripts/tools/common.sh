@@ -18,7 +18,7 @@ MUSL_VER="1.2.6"
 # musl-${MUSL_VER}.tar.gz
 MUSL_SHA256="d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a"
 
-LIBICONV_URL="https://ftp.gnu.org/gnu/libiconv"
+LIBICONV_URL="https://ftpmirror.gnu.org/libiconv"
 LIBICONV_VER="1.19"
 # libiconv-${LIBICONV_VER}.tar.gz
 LIBICONV_SHA256="88dd96a8c0464eca144fc791ae60cd31cd8ee78321e67397e25fc095c4a19aa6"
@@ -27,6 +27,11 @@ LIBXML2_URL="https://download.gnome.org/sources/libxml2/2.15"
 LIBXML2_VER="2.15.4"
 # libxml2-${LIBXML2_VER}.tar.xz
 LIBXML2_SHA256="98087fd181d9070724f3fbc65c7377db03038eb92bd882374daff44940138821"
+
+ZLIB_URL="https://zlib.net"
+ZLIB_VER="1.4"
+# zlib-${ZLIB_VER}.tar.xz
+ZLIB_SHA256="4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c"
 
 
 #
@@ -49,43 +54,7 @@ LLVM_MINGW_X64_SHA256="7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0a
 LLVM_MINGW_ARM64_SHA256="8285046ceb5fb848bcdb8db2bdaef075725453b128ab339f8d4498140dd62eb5"
 
 
-function download_package()
-{
-	local dest_dir="$1"
-	local mirrors="$2"
-	local filename="$3"
-	local sha256="$4"
-	local display_name="$5"
-	local options="$6"
-	if [ ! -f "${dest_dir}/${filename}" ]; then
-		if [ "$display_name" != "-" ]; then
-			if [ -z "$display_name" ]; then
-				display_name=$filename
-			fi
-			show_progress_message "Downloading ${display_name}"
-		fi
-		if [ -z "$options" ]; then
-			options="--progress=dot:binary"
-		fi
-		local success=false
-		for mirror in $mirrors; do
-			echo "From ${mirror}"
-			local url="${mirror%/}/${filename}"
-			if wget -nv -T 120 --tries=5 -nc $options -P "$dest_dir" "$url" && \
-					check_sha256 "${dest_dir}/${filename}" "$sha256" ; then
-				success=true
-				break
-			fi
-		done
-		if ! $success; then
-			echo "[ERROR] Unable to download ${filename}" >&2
-			return 1
-		fi
-	fi
-}
-
-
-function check_sha256()
+function check_sha256
 {
 	local filename="$1"
 	local sha256="$2"
@@ -102,23 +71,83 @@ function check_sha256()
 }
 
 
-function get_mirrors()
+function download_package
 {
-	local package="$1"
-	local version="$2"
-	case $package in
-		linux)
-			case $version in
-				[34567].*)
-					echo "https://cdn.kernel.org/pub/linux/kernel/v${version%%.*}.x"
-					;;
-			esac
-			;;
-	esac
+	local dest_dir="$1"
+	local mirrors="$2"
+	local filename="$3"
+	local sha256="$4"
+	local display_name="$5"
+	local n="5"
+	[ "$n" -gt $# ] && n=$#
+	shift $n
+	if [ ! -f "${dest_dir}/${filename}" ]; then
+		if [ "$display_name" != "-" ]; then
+			if [ -z "$display_name" ]; then
+				display_name=$filename
+			fi
+			show_progress_message "Downloading ${display_name}"
+		fi
+		local success=false
+		for mirror in $mirrors; do
+			echo "From ${mirror}"
+			local url="${mirror%/}/${filename}"
+			if wget -nv -T 120 --tries=5 -nc -P "$dest_dir" "$url" \
+						--progress=dot:binary "$@" && \
+					check_sha256 "${dest_dir}/${filename}" "$sha256" ; then
+				success=true
+				break
+			fi
+		done
+		if ! $success; then
+			echo "[ERROR] Unable to download ${filename}" >&2
+			return 1
+		fi
+	fi
 }
 
 
-function get_build_machine_type()
+function finalize_toolchain
+{
+	local bin_dir="$1"
+	local TARGET="$2"
+	local SYSROOT="$3"
+	local CLANG_ARGS="$4"
+	local DEFAULT_TARGET="$5"
+
+	for n in clang:clang clang++:clang++ cpp:clang-cpp; do
+		cat > "${bin_dir}/${TARGET}-${n%%:*}" <<-EOF
+			#!/bin/sh
+			exec "\$(dirname -- "\$0")/${n##*:}" --target=${TARGET} "\$@"
+		EOF
+		chmod +x "${bin_dir}/${TARGET}-${n%%:*}"
+		cat > "${bin_dir}/${TARGET}-${n##*:}.cfg" <<-EOF
+			--target=${TARGET}
+			--sysroot=${SYSROOT}
+			${CLANG_ARGS}
+		EOF
+		if [ "$TARGET" != "$DEFAULT_TARGET" ]; then
+			cat > "${bin_dir}/${n##*:}.cfg" <<-EOF
+				@${TARGET}-${n##*:}.cfg
+			EOF
+		fi
+	done
+	ln -sf "${TARGET}-clang" "${bin_dir}/${TARGET}-cc"
+	ln -sf "${TARGET}-clang++" "${bin_dir}/${TARGET}-c++"
+	ln -sf "${TARGET}-clang" "${bin_dir}/${TARGET}-gcc"
+	ln -sf "${TARGET}-clang++" "${bin_dir}/${TARGET}-g++"
+	for n in ar:ar c++filt:cxxfilt nm:nm objcopy:objcopy objdump:objdump \
+			ranlib:ranlib size:size strings:strings strip:strip; do
+		cat > "${bin_dir}/${TARGET}-${n%%:*}" <<-EOF
+			#!/bin/sh
+			exec "\$(dirname -- "\$0")/llvm-${n##*:}" "\$@"
+		EOF
+		chmod +x "${bin_dir}/${TARGET}-${n%%:*}"
+	done
+}
+
+
+function get_build_machine_type
 {
 	if [ "$OS" == "Windows_NT" ]; then
 		local system="win"
@@ -141,7 +170,7 @@ function get_build_machine_type()
 }
 
 
-function get_host_type()
+function get_host_type
 {
 	local host="$1"
 
@@ -163,7 +192,7 @@ function get_host_type()
 }
 
 
-function get_latest_exec_path()
+function get_latest_exec_path
 {
 	local exec_name="$1"
 
@@ -197,7 +226,7 @@ function get_latest_exec_path()
 }
 
 
-function get_llvm_version()
+function get_llvm_version
 {
 	local root_path="$1"
 	if [ -z "$root_path" ]; then root_path="."; fi
@@ -224,7 +253,23 @@ function get_llvm_version()
 }
 
 
-function read_target_config()
+function get_mirrors
+{
+	local package="$1"
+	local version="$2"
+	case $package in
+	linux)
+		case $version in
+		[34567].*)
+			echo "https://cdn.kernel.org/pub/linux/kernel/v${version%%.*}.x"
+			;;
+		esac
+		;;
+	esac
+}
+
+
+function read_target_config
 {
 	local config_file="$1"
 	while IFS= read -r line <&3
@@ -238,7 +283,7 @@ function read_target_config()
 }
 
 
-function show_progress_message()
+function show_progress_message
 {
 	echo
 	echo "***"

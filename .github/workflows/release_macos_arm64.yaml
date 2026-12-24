@@ -54,8 +54,8 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  build-targets:
-    name: Build targets
+  make-toolchains:
+    name: Make toolchains
     runs-on: macos-26
     needs: [pre-download, build-llvm]
     strategy:
@@ -176,7 +176,7 @@ jobs:
     runs-on: macos-26
     permissions:
       contents: write
-    needs: [build-targets]
+    needs: [make-toolchains]
     steps:
       - name: Checkout
         uses: actions/checkout@v7

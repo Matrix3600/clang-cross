@@ -5,10 +5,114 @@
 
 set -e -o pipefail
 
-. "$(dirname "$0")/tools/common.sh"
+INCLUDE_DIR="$(dirname -- "$0")/tools"
+. "${INCLUDE_DIR}/common.sh"
+. "${INCLUDE_DIR}/libraries.sh"
+. "${INCLUDE_DIR}/build_target.sh"
 
 
-function install_packages()
+function main
+{
+	OPT_WITH_LIBICONV=""
+	OPT_WITH_LIBXML2=""
+
+	local args=("")
+	local opt_end="false"
+	while [ $# -gt 0 ]; do
+		if ! $opt_end && [[ $1 =~ ^-. ]]; then
+			case ${1:1} in
+				-with-libiconv) OPT_WITH_LIBICONV="1";;
+				-with-libxml2) OPT_WITH_LIBXML2="1";;
+				-) opt_end="true";;
+				*)
+					echo "[ERROR] Invalid option $1."
+					exit 1
+			esac
+		else
+			args+=($1)
+		fi
+		shift
+	done
+	unset args[0]
+
+	if [ ${#args[@]} -gt 2 ]; then
+		echo "[ERROR] Too many arguments." >&2
+		exit 1
+	fi
+
+	local TARGET="${args[1]}"
+	local DEFAULT_TARGET="${args[2]}"
+
+	if [ -z "$TARGET" ]; then
+		echo "[ERROR] Target is missing." >&2
+		exit 1
+	fi
+
+	if [[ $TARGET != "llvm" && ! -f "targets/${TARGET}/config" ]]; then
+		echo "[ERROR] Target not supported (${TARGET})." >&2
+		exit 1
+	fi
+
+	install_packages
+
+	local src_dir="$CROSS_CLANG_SOURCE_DIR"
+	if [ -z "$src_dir" ]; then
+		src_dir="source-tarballs"
+	fi
+	set +e
+	local source_dir="$(mkdir -p -- "$src_dir" &>/dev/null && \
+		cd -- "$src_dir" &>/dev/null && pwd)"
+	set -e
+	if [ -z "$source_dir" ]; then
+		echo "[ERROR] Source directory invalid (${src_dir})." >&2
+		exit 1
+	fi
+	export CROSS_CLANG_TARGET_SOURCE_DIR="$source_dir"
+
+	local llvm_version="$(get_llvm_version)"
+	local host_type="$(get_build_machine_type)"
+	local llvm_prefix="llvm-clang-${host_type}"
+
+	local llvm_tarname
+	if [ -n "$DEFAULT_TARGET" ]; then
+		llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
+	else
+		llvm_tarname="${llvm_prefix}-${llvm_version}.tar.xz"
+		if [ ! -f "$llvm_tarname" ]; then
+			for name in ${llvm_prefix}_*-${llvm_version}.tar.xz; do
+				if [[ -f $name && $name =~ ^${llvm_prefix}_(.+)-${llvm_version}\.tar\.xz$ ]]; then
+					DEFAULT_TARGET=${BASH_REMATCH[1]}
+					llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
+					break
+				fi
+			done
+		fi
+	fi
+
+	if [[ $CROSS_CLANG_RESUME == "true" && ! -f "$llvm_tarname" ]]; then
+		local url="${CROSS_CLANG_URL}/clang-cross/releases/download/${CROSS_CLANG_LATEST}/${llvm_tarname}"
+		wget -nv -nc -T 120 --tries=20 "$url" 2>/dev/null || true
+	fi
+
+	if [[ -z $DEFAULT_TARGET && ! -f "$llvm_tarname" && \
+			$TARGET != "sysroot" && $TARGET != "llvm" ]]; then
+		DEFAULT_TARGET=$TARGET
+		llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
+	fi
+
+	if [ ! -f "$llvm_tarname" ]; then
+		build_llvm "$DEFAULT_TARGET"
+	fi
+
+	if [ "$TARGET" != "llvm" ]; then
+		make_toolchain "$TARGET" "$DEFAULT_TARGET"
+	fi
+
+	echo -e "\nDone.\n"
+}
+
+
+function install_packages
 {
 	local system
 	system="$(get_build_machine_type)"
@@ -25,7 +129,7 @@ function install_packages()
 			packages="${packages} \
 				build-essential \
 				clang \
-				libz-dev \
+				zlib1g-dev \
 				lld \
 				ninja-build \
 				patch \
@@ -58,30 +162,78 @@ function install_packages()
 }
 
 
-function build_llvm()
+function install_host_libraries
+{
+	USE_LIBICONV="off"
+	USE_LIBXML2="off"
+	USE_ZLIB="static"
+	if [ "$OPT_WITH_LIBICONV" == 1 ]; then USE_LIBICONV="static"; fi
+	if [ "$OPT_WITH_LIBXML2" == 1 ]; then USE_LIBXML2="static"; fi
+
+	build_zlib
+	build_libxml2
+
+	export PKG_CONFIG_PATH="$(pwd)/usr/lib/pkgconfig"
+}
+
+
+function build_llvm
 {
 	local DEFAULT_TARGET="$1"
 
 	local llvm_version
 	llvm_version="$(get_llvm_version)"
 
-	sudo rm -rf build-llvm
-	mkdir build-llvm
+	mkdir -p build-llvm
 	pushd build-llvm
+
+	local rootdir="$(pwd)"
+
+	install_host_libraries
+
+	rm -rf build
+	mkdir build
+	pushd build
+
+	local options=()
+	case $USE_LIBXML2 in
+		shared)
+			options+=(-DLLVM_ENABLE_LIBXML2=ON);;
+		static)
+			options+=(-DLLVM_ENABLE_LIBXML2=ON \
+				-DLLVM_USE_STATIC_LIBXML2=ON);;
+		*)
+			options+=(-DLLVM_ENABLE_LIBXML2=OFF);;
+	esac
+	case $USE_ZLIB in
+		shared)
+			options+=(-DLLVM_ENABLE_ZLIB=ON);;
+		static)
+			options+=(-DLLVM_ENABLE_ZLIB=ON \
+				-DZLIB_USE_STATIC_LIBS=ON \
+				-DZLIB_ROOT="${rootdir}/usr");;
+		*)
+			options+=(-DLLVM_ENABLE_ZLIB=OFF)
+	esac
 
 	show_progress_message "Configuring LLVM ${llvm_version}"
 
 	local LLVM_TARGETS="AArch64;ARM;LoongArch;Mips;PowerPC;RISCV;SystemZ;X86"
-	local options=""
 	if [ -n "$DEFAULT_TARGET" ]; then
-		options="${options} -DLLVM_DEFAULT_TARGET_TRIPLE=${DEFAULT_TARGET}"
+		options+=("-DLLVM_DEFAULT_TARGET_TRIPLE=${DEFAULT_TARGET}")
 	fi
 
-	cmake -G Ninja -S ../llvm/llvm $options \
+	echo -e "\n*** LLVM options ***\n"
+	printf '"%s"\n' "${options[@]}"
+	echo
+
+	cmake -G Ninja -S ../../llvm/llvm "${options[@]}" \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DCMAKE_C_COMPILER=clang \
 		-DCMAKE_CXX_COMPILER=clang++ \
-		-DCMAKE_INSTALL_PREFIX="$(pwd)/clang-cross" \
+		-DCMAKE_INSTALL_PREFIX="${rootdir}/clang-cross" \
+		-DCMAKE_EXE_LINKER_FLAGS_INIT="-L${rootdir}/usr/lib" \
+		-DCMAKE_SHARED_LINKER_FLAGS_INIT="-L${rootdir}/usr/lib" \
 		-DLLVM_ENABLE_PROJECTS="clang;lld" \
 		-DLLVM_TARGETS_TO_BUILD="${LLVM_TARGETS}" \
 		-DLLVM_USE_LINKER=lld \
@@ -91,14 +243,14 @@ function build_llvm()
 		-DENABLE_LINKER_BUILD_ID=ON \
 		-DCLANG_DEFAULT_LINKER=lld \
 		-DCLANG_DEFAULT_PIE_ON_LINUX=ON \
-		-DLLVM_ENABLE_LIBXML2=OFF \
 		-DLLVM_ENABLE_EH=ON \
-		-DLLVM_ENABLE_RTTI=ON \
-		-DLLVM_ENABLE_ZLIB=ON
+		-DLLVM_ENABLE_RTTI=ON
 
 	show_progress_message "Building LLVM ${llvm_version}"
 
 	ninja install/strip
+
+	popd
 
 	sudo chown -R root:0 clang-cross
 
@@ -121,11 +273,10 @@ function build_llvm()
 }
 
 
-function build_target()
+function make_toolchain
 {
 	local TARGET="$1"
 	local DEFAULT_TARGET="$2"
-	local SCRIPTS="$(pwd)/scripts/tools"
 
 	local llvm_version
 	llvm_version="$(get_llvm_version)"
@@ -157,7 +308,7 @@ function build_target()
 	fi
 	tar -xf "$name"
 
-	"${SCRIPTS}/build_target.sh" "$TARGET" "$(pwd)/clang-cross/bin" "$DEFAULT_TARGET"
+	build_target "$TARGET" "$(pwd)/clang-cross/bin" "$DEFAULT_TARGET"
 
 	# Tarballs
 	sudo rm -rf ${TARGET}
@@ -180,57 +331,4 @@ function build_target()
 }
 
 
-TARGET=$1
-DEFAULT_TARGET=$2
-
-if [ -z "$TARGET" ]; then
-	echo "[ERROR] Target is missing." >&2
-	exit 1
-fi
-
-if [[ $TARGET != "llvm" && ! -f "targets/${TARGET}/config" ]]; then
-	echo "[ERROR] Target not supported (${TARGET})." >&2
-	exit 1
-fi
-
-install_packages
-
-llvm_version="$(get_llvm_version)"
-host_type="$(get_build_machine_type)"
-llvm_prefix="llvm-clang-${host_type}"
-
-if [ -n "$DEFAULT_TARGET" ]; then
-	llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
-else
-	llvm_tarname="${llvm_prefix}-${llvm_version}.tar.xz"
-	if [ ! -f "$llvm_tarname" ]; then
-		for name in ${llvm_prefix}_*-${llvm_version}.tar.xz; do
-			if [[ -f $name && $name =~ ^${llvm_prefix}_(.+)-${llvm_version}\.tar\.xz$ ]]; then
-				DEFAULT_TARGET=${BASH_REMATCH[1]}
-				llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
-				break
-			fi
-		done
-	fi
-fi
-
-if [[ $CROSS_CLANG_RESUME == "true" && ! -f "$llvm_tarname" ]]; then
-	url="${CROSS_CLANG_URL}/clang-cross/releases/download/${CROSS_CLANG_LATEST}/${llvm_tarname}"
-	wget -nv -nc -T 120 --tries=20 "$url" 2>/dev/null || true
-fi
-
-if [[ -z $DEFAULT_TARGET && ! -f "$llvm_tarname" && \
-		$TARGET != "sysroot" && $TARGET != "llvm" ]]; then
-	DEFAULT_TARGET=$TARGET
-	llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
-fi
-
-if [ ! -f "$llvm_tarname" ]; then
-	build_llvm "$DEFAULT_TARGET"
-fi
-
-if [ "$TARGET" != "llvm" ]; then
-	build_target "$TARGET" "$DEFAULT_TARGET"
-fi
-
-echo -e "\nDone.\n"
+main "$@"
