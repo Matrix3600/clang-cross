@@ -116,11 +116,7 @@ function finalize_toolchain
 	local DEFAULT_TARGET="$5"
 
 	for n in clang:clang clang++:clang++ cpp:clang-cpp; do
-		cat > "${bin_dir}/${TARGET}-${n%%:*}" <<-EOF
-			#!/bin/sh
-			exec "\$(dirname -- "\$0")/${n##*:}" --target=${TARGET} "\$@"
-		EOF
-		chmod +x "${bin_dir}/${TARGET}-${n%%:*}"
+		ln -sf "${n##*:}" "${bin_dir}/${TARGET}-${n%%:*}"
 		cat > "${bin_dir}/${TARGET}-${n##*:}.cfg" <<-EOF
 			--target=${TARGET}
 			--sysroot=${SYSROOT}
@@ -138,11 +134,7 @@ function finalize_toolchain
 	ln -sf "${TARGET}-clang++" "${bin_dir}/${TARGET}-g++"
 	for n in ar:ar c++filt:cxxfilt nm:nm objcopy:objcopy objdump:objdump \
 			ranlib:ranlib size:size strings:strings strip:strip; do
-		cat > "${bin_dir}/${TARGET}-${n%%:*}" <<-EOF
-			#!/bin/sh
-			exec "\$(dirname -- "\$0")/llvm-${n##*:}" "\$@"
-		EOF
-		chmod +x "${bin_dir}/${TARGET}-${n%%:*}"
+		ln -sf "llvm-${n##*:}" "${bin_dir}/${TARGET}-${n%%:*}"
 	done
 }
 

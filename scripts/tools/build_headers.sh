@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 
-INCLUDE_DIR=${INCLUDE_DIR:-$(dirname -- "$0")/tools}
-. "${INCLUDE_DIR}/common.sh"
+BH_INCLUDE_DIR=$(realpath -- "${BASH_SOURCE[0]}")
+BH_INCLUDE_DIR=${BH_INCLUDE_DIR%/*}
+. "${BH_INCLUDE_DIR}/common.sh"
 
 
 function build_headers
@@ -17,9 +18,6 @@ function build_headers
 		echo "[ERROR] Source directory invalid (${CROSS_CLANG_TARGET_SOURCE_DIR})." >&2
 		return 1
 	fi
-
-	local BUILD_DIR="$(pwd)"
-	local SYSROOT_DIR="$(pwd)/clang-cross/${TARGET}/sysroot"
 
 	local version="$LINUX_VER"
 	local sha256="$LINUX_SHA256"
@@ -39,16 +37,15 @@ function build_headers
 	sudo find "clang-cross" -exec chmod a+w {} \;
 
 	install_kernel_headers "$TARGET"
-
-	cat <<-EOF > "${SYSROOT_DIR}/usr/include/sgidefs.h"
-		#include <asm/sgidefs.h> // Redirected by ct-ng
-	EOF
 }
 
 
 function install_kernel_headers
 {
 	local TARGET="$1"
+
+	local BUILD_DIR="$(pwd)"
+	local SYSROOT_DIR="${BUILD_DIR}/clang-cross/${TARGET}/sysroot"
 
 	local kernel_arch
 	case ${TARGET%%-*} in
@@ -81,7 +78,7 @@ function install_kernel_headers
 		# On macOS, some headers required for the installation are missing;
 		# we have to provide them.
 		CPATH="$(brew --prefix libelf)/include${CPATH:+:}${CPATH}"
-		CPATH="$(dirname -- "$0")/headers:${CPATH}"
+		CPATH="${BH_INCLUDE_DIR}/headers:${CPATH}"
 		export CPATH
 		PATH="$(brew --prefix gnu-sed)/libexec/gnubin:$PATH"
 		PATH="$(brew --prefix make)/libexec/gnubin:$PATH"
@@ -109,4 +106,8 @@ function install_kernel_headers
 				-o -name '..check.cmd' \
 		\) \
 		-exec rm {} \;
+
+	cat <<-EOF > "${SYSROOT_DIR}/usr/include/sgidefs.h"
+		#include <asm/sgidefs.h> // Redirected by clang-cross
+	EOF
 }

@@ -3,11 +3,12 @@
 # This script requires a case-sensitive file system.
 # Otherwise some header files will be lost in the sysroot include folder.
 
-INCLUDE_DIR=${INCLUDE_DIR:-$(dirname -- "$0")/tools}
-. "${INCLUDE_DIR}/common.sh"
-. "${INCLUDE_DIR}/build_compiler_rt.sh"
-. "${INCLUDE_DIR}/build_headers.sh"
-. "${INCLUDE_DIR}/build_musl.sh"
+BT_INCLUDE_DIR=$(realpath -- "${BASH_SOURCE[0]}")
+BT_INCLUDE_DIR=${BT_INCLUDE_DIR%/*}
+. "${BT_INCLUDE_DIR}/common.sh"
+. "${BT_INCLUDE_DIR}/build_compiler_rt.sh"
+. "${BT_INCLUDE_DIR}/build_headers.sh"
+. "${BT_INCLUDE_DIR}/build_musl.sh"
 
 
 function build_target

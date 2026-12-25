@@ -2,7 +2,9 @@
 
 set -e -o pipefail
 
-. "$(dirname -- "$0")/tools/common.sh"
+INCLUDE_DIR=$(realpath -- "${BASH_SOURCE[0]}")
+INCLUDE_DIR="${INCLUDE_DIR%/*}/tools"
+. "${INCLUDE_DIR}/common.sh"
 
 
 function main

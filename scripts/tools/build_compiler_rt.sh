@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 
-INCLUDE_DIR=${INCLUDE_DIR:-$(dirname -- "$0")/tools}
-. "${INCLUDE_DIR}/common.sh"
+BC_INCLUDE_DIR=$(realpath -- "${BASH_SOURCE[0]}")
+BC_INCLUDE_DIR=${BC_INCLUDE_DIR%/*}
+. "${BC_INCLUDE_DIR}/common.sh"
 
 
 function build_compiler_rt

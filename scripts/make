@@ -5,7 +5,8 @@
 
 set -e -o pipefail
 
-INCLUDE_DIR="$(dirname -- "$0")/tools"
+INCLUDE_DIR=$(realpath -- "${BASH_SOURCE[0]}")
+INCLUDE_DIR="${INCLUDE_DIR%/*}/tools"
 . "${INCLUDE_DIR}/common.sh"
 . "${INCLUDE_DIR}/libraries.sh"
 . "${INCLUDE_DIR}/build_target.sh"
