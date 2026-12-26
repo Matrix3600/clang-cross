@@ -208,7 +208,7 @@ function install_packages
 	if [ -z "$MODULES" ]; then
 		return 0
 	fi
-	local qemu_package="qemu-user-static"
+	local qemu_package="qemu-user-static binfmt-support"
 	if uname -v | grep "Ubuntu" >/dev/null && \
 			printf '7.0\n%s' "$(uname -r)" | sort -VC; then
 		# Ubuntu 26
@@ -231,7 +231,6 @@ function install_packages
 			;;
 		sysroot)
 			packages="${packages} \
-				binfmt-support \
 				debootstrap \
 				${qemu_package} \
 			"
