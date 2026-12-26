@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 
+LB_INCLUDE_DIR=$(realpath -- "${BASH_SOURCE[0]}")
+LB_INCLUDE_DIR=${LB_INCLUDE_DIR%/*}
+. "${LB_INCLUDE_DIR}/common.sh"
+
 IS_ZLIB_BUILT="false"
 IS_LIBICONV_BUILT="false"
 IS_LIBXML2_BUILT="false"
@@ -9,12 +13,14 @@ function build_libiconv
 {
 	local HOST="$1"
 
+	check_source_directory
+
 	case $USE_LIBICONV in
 		shared|static) $IS_LIBICONV_BUILT && return 0;;
 		*) return 0;;
 	esac
 
-	local src_dir="$CROSS_CLANG_TARGET_SOURCE_DIR"
+	local src_dir="$CROSS_CLANG_SOURCE_DIR"
 	local libiconv_tarname="libiconv-${LIBICONV_VER}.tar.gz"
 
 	download_package "$src_dir" \
@@ -57,6 +63,8 @@ function build_libxml2
 {
 	local HOST="$1"
 
+	check_source_directory
+
 	case $USE_LIBXML2 in
 		shared|static) $IS_LIBXML2_BUILT && return 0;;
 		*) return 0;;
@@ -64,7 +72,7 @@ function build_libxml2
 	build_zlib "$HOST"
 	build_libiconv "$HOST"
 
-	local src_dir="$CROSS_CLANG_TARGET_SOURCE_DIR"
+	local src_dir="$CROSS_CLANG_SOURCE_DIR"
 	local libxml2_tarname="libxml2-${LIBXML2_VER}.tar.xz"
 
 	download_package "$src_dir" \
@@ -117,13 +125,15 @@ function build_zlib
 {
 	local HOST="$1"
 
+	check_source_directory
+
 	case $USE_ZLIB in
 		shared|static) $IS_ZLIB_BUILT && return 0;;
 		*) return 0;;
 	esac
 
 	local host_prefix=${HOST:+${HOST}-}
-	local src_dir="$CROSS_CLANG_TARGET_SOURCE_DIR"
+	local src_dir="$CROSS_CLANG_SOURCE_DIR"
 	local zlib_tarname="zlib-${ZLIB_VER}.tar.xz"
 
 	download_package "$src_dir" \

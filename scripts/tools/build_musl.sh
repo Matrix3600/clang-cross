@@ -17,10 +17,7 @@ function build_musl
 		return 1
 	fi
 
-	if [ ! -d "$CROSS_CLANG_TARGET_SOURCE_DIR" ]; then
-		echo "[ERROR] Source directory invalid (${CROSS_CLANG_TARGET_SOURCE_DIR})." >&2
-		return 1
-	fi
+	check_source_directory
 
 	local install_headers="false"
 	if [ "$OPTIONS" == "headers" ]; then
@@ -28,7 +25,7 @@ function build_musl
 	fi
 
 	if [ ! -f musl/Makefile ]; then
-		local src_dir="$CROSS_CLANG_TARGET_SOURCE_DIR"
+		local src_dir="$CROSS_CLANG_SOURCE_DIR"
 		local musl_tarname="musl-${MUSL_VER}.tar.gz"
 
 		download_package "$src_dir" \

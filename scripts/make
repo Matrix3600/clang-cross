@@ -55,20 +55,7 @@ function main
 	fi
 
 	install_packages
-
-	local src_dir="$CROSS_CLANG_SOURCE_DIR"
-	if [ -z "$src_dir" ]; then
-		src_dir="source-tarballs"
-	fi
-	set +e
-	local source_dir="$(mkdir -p -- "$src_dir" &>/dev/null && \
-		cd -- "$src_dir" &>/dev/null && pwd)"
-	set -e
-	if [ -z "$source_dir" ]; then
-		echo "[ERROR] Source directory invalid (${src_dir})." >&2
-		exit 1
-	fi
-	export CROSS_CLANG_TARGET_SOURCE_DIR="$source_dir"
+	initialize_source_directory
 
 	local llvm_version="$(get_llvm_version)"
 	local host_type="$(get_build_machine_type)"
@@ -281,20 +268,6 @@ function make_toolchain
 
 	local llvm_version
 	llvm_version="$(get_llvm_version)"
-
-	local src_dir="$CROSS_CLANG_SOURCE_DIR"
-	if [ -z "$src_dir" ]; then
-		src_dir="source-tarballs"
-	fi
-	set +e
-	local source_dir="$(mkdir -p -- "$src_dir" &>/dev/null && \
-		cd -- "$src_dir" &>/dev/null && pwd)"
-	set -e
-	if [ -z "$source_dir" ]; then
-		echo "[ERROR] Source directory invalid (${src_dir})." >&2
-		return 1
-	fi
-	export CROSS_CLANG_TARGET_SOURCE_DIR="$source_dir"
 
 	sudo rm -rf build
 	mkdir build

@@ -71,6 +71,16 @@ function check_sha256
 }
 
 
+function check_source_directory
+{
+	if [ ! -d "$CROSS_CLANG_SOURCE_DIR" ]; then
+		echo "[ERROR] Source directory invalid (${$CROSS_CLANG_SOURCE_DIR})." >&2
+		return 1
+	fi
+	return 0
+}
+
+
 function download_package
 {
 	local dest_dir="$1"
@@ -258,6 +268,24 @@ function get_mirrors
 		esac
 		;;
 	esac
+}
+
+
+function initialize_source_directory
+{
+	local src_dir="$CROSS_CLANG_SOURCE_DIR"
+	if [ -z "$src_dir" ]; then
+		src_dir="source-tarballs"
+	fi
+	set +e
+	local source_dir="$(mkdir -p -- "$src_dir" &>/dev/null && \
+		cd -- "$src_dir" &>/dev/null && pwd)"
+	set -e
+	if [ -z "$source_dir" ]; then
+		echo "[ERROR] Source directory invalid (${src_dir})." >&2
+		return 1
+	fi
+	export CROSS_CLANG_SOURCE_DIR="$source_dir"
 }
 
 

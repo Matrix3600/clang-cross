@@ -14,15 +14,12 @@ function build_headers
 		return 1
 	fi
 
-	if [ ! -d "$CROSS_CLANG_TARGET_SOURCE_DIR" ]; then
-		echo "[ERROR] Source directory invalid (${CROSS_CLANG_TARGET_SOURCE_DIR})." >&2
-		return 1
-	fi
+	check_source_directory
 
 	local version="$LINUX_VER"
 	local sha256="$LINUX_SHA256"
 
-	local src_dir="$CROSS_CLANG_TARGET_SOURCE_DIR"
+	local src_dir="$CROSS_CLANG_SOURCE_DIR"
 	local linux_tarname="linux-${version}.tar.xz"
 
 	download_package "$src_dir" "$(get_mirrors "linux" "$version")" \
