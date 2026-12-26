@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 
 CROSS_GNU_URL="https://github.com/Matrix3600"
-CROSS_GNU_VER="20261116"
+CROSS_GNU_VER="20261226"
 CROSS_MUSL_URL="https://github.com/Matrix3600"
-CROSS_MUSL_VER="20261116"
+CROSS_MUSL_VER="20261226"
 CROSS_CLANG_URL="https://github.com/Matrix3600"
 CROSS_CLANG_VER="20261215"
 CROSS_CLANG_RESUME="false"
