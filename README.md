@@ -91,27 +91,21 @@ It is not necessary to specify the --sysroot and --target options for clang.
 
 ## How to build
 
-Fork this project, activate Github Actions for the repository, and create a new tag for the release:
-
-```
-git tag <tag_name>
-git push origin <tag_name>
-```
-This builds the files and creates a draft release.
-
-The host architecture (on which the toolchains run) depends on the beginning of the tag name:
-- "x64-" for Linux x86-64
-- "arm64-" for Linux ARM64
-- "win-x64-" for Windows x86-64
-- "win-arm64-" for Windows ARM64
-- "macos-arm64-" for macOS ARM64
-
-Otherwise you can also publish a release directly.
-
-Or build manually for your machine's architecture:
+To build for your machine's architecture:
 ```
 scripts/make <target>
 ```
+To build for another host architecture:
+```
+scripts/make_canadian <host> <target>
+```
+where `<host>` is one of these values:
+
+- "x86_64-linux-gnu" for Linux x86-64
+- "aarch64-linux-gnu" for Linux ARM64
+- "x86_64-w64-mingw32" for Windows x86-64
+- "aarch64-w64-mingw32" for Windows ARM64
+- "riscv64-linux-gnu" for Linux RISC-V 64
 
 ## License
 
