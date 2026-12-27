@@ -42,14 +42,14 @@ function install_packages
 
 	local packages="wget"
 	case $system in
-		linux)
-			sudo apt-get update
-			sudo apt-get install -y --no-install-recommends $packages
+	linux)
+		sudo apt-get update
+		sudo apt-get install -y --no-install-recommends $packages
 		;;
-		macos)
-			packages="${packages} bash"
-			brew update
-			brew install --quiet $packages
+	macos)
+		packages="${packages} bash"
+		brew update
+		brew install --quiet $packages
 		;;
 	esac
 }

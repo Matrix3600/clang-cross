@@ -113,38 +113,40 @@ function install_packages
 		wget \
 	"
 	case $system in
-		linux)
-			packages="${packages} \
-				build-essential \
-				clang \
-				zlib1g-dev \
-				lld \
-				ninja-build \
-				patch \
-				xz-utils \
-			"
-		;;
-		macos)
-			packages="${packages} \
-				bash \
-				gnu-sed \
-				libelf \
-				lld \
-				llvm \
-				make \
-				ninja \
-				xz \
-			"
-		;;
+	linux)
+		packages="${packages} \
+			build-essential \
+			clang \
+			zlib1g-dev \
+			lld \
+			ninja-build \
+			patch \
+			xz-utils \
+		" ;;
+	macos)
+		packages="${packages} \
+			bash \
+			gnu-sed \
+			gpatch \
+			libelf \
+			lld \
+			llvm \
+			make \
+			ninja \
+			xz \
+		" ;;
 	esac
 	case $system in
-		linux)
-			sudo apt-get update
-			sudo apt-get install -y --no-install-recommends $packages
+	linux)
+		sudo apt-get update
+		sudo apt-get install -y --no-install-recommends $packages
 		;;
-		macos)
-			brew update
-			brew install --quiet $packages
+	macos)
+		brew update
+		brew install --quiet $packages
+
+		local brew_prefix="$(brew --prefix)"
+		export PATH="${brew_prefix}/opt/gpatch/libexec/gnubin:${PATH}"
 		;;
 	esac
 }
@@ -185,23 +187,23 @@ function build_llvm
 
 	local options=()
 	case $USE_LIBXML2 in
-		shared)
-			options+=(-DLLVM_ENABLE_LIBXML2=ON);;
-		static)
-			options+=(-DLLVM_ENABLE_LIBXML2=ON \
-				-DLLVM_USE_STATIC_LIBXML2=ON);;
-		*)
-			options+=(-DLLVM_ENABLE_LIBXML2=OFF);;
+	shared)
+		options+=(-DLLVM_ENABLE_LIBXML2=ON);;
+	static)
+		options+=(-DLLVM_ENABLE_LIBXML2=ON \
+			-DLLVM_USE_STATIC_LIBXML2=ON);;
+	*)
+		options+=(-DLLVM_ENABLE_LIBXML2=OFF);;
 	esac
 	case $USE_ZLIB in
-		shared)
-			options+=(-DLLVM_ENABLE_ZLIB=ON);;
-		static)
-			options+=(-DLLVM_ENABLE_ZLIB=ON \
-				-DZLIB_USE_STATIC_LIBS=ON \
-				-DZLIB_ROOT="${rootdir}/usr");;
-		*)
-			options+=(-DLLVM_ENABLE_ZLIB=OFF)
+	shared)
+		options+=(-DLLVM_ENABLE_ZLIB=ON);;
+	static)
+		options+=(-DLLVM_ENABLE_ZLIB=ON \
+			-DZLIB_USE_STATIC_LIBS=ON \
+			-DZLIB_ROOT="${rootdir}/usr");;
+	*)
+		options+=(-DLLVM_ENABLE_ZLIB=OFF);;
 	esac
 
 	show_progress_message "Configuring LLVM ${llvm_version}"
