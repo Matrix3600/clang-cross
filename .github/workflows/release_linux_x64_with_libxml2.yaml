@@ -1,0 +1,92 @@
+name: Release Linux x64 with libxml2
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to upload to'
+        required: true
+        type: string
+  push:
+    tags: ['libxml2-x64-*']
+
+permissions:
+  contents: read
+
+env:
+  TOOLCHAIN_HOST_NAME: linux-x64
+  CROSS_CLANG_SOURCE_DIR: source-tarballs
+
+jobs:
+  pre-download:
+    name: Pre-download
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Download tarballs
+        run: |
+          scripts/pre-download "$CROSS_CLANG_SOURCE_DIR"
+      - name: Upload tarballs
+        uses: actions/upload-artifact@v7
+        with:
+          name: source-tarballs
+          path: ${{ env.CROSS_CLANG_SOURCE_DIR }}
+          retention-days: 1
+
+  build-llvm:
+    name: Build LLVM
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          submodules: true
+      - name: Build
+        run: |
+          scripts/make llvm --with-libxml2
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: "llvm-clang-${{ env.TOOLCHAIN_HOST_NAME }}"
+          path: "llvm-clang-${{ env.TOOLCHAIN_HOST_NAME }}*.tar.xz"
+          if-no-files-found: error
+          retention-days: 1
+
+  make-toolchains:
+    name: Make toolchains
+    runs-on: ubuntu-26.04
+    needs: [pre-download, build-llvm]
+    strategy:
+      fail-fast: true
+      matrix:
+        target:
+          - mipsel-unknown-linux-gnu
+          - mipsel-unknown-linux-musl
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          submodules: true
+      - name: Download tarballs
+        uses: actions/download-artifact@v8
+        with:
+          name: source-tarballs
+          path: ${{ env.CROSS_CLANG_SOURCE_DIR }}
+          merge-multiple: true
+      - name: Download clang-cross compiler
+        uses: actions/download-artifact@v8
+        with:
+          name: "llvm-clang-${{ env.TOOLCHAIN_HOST_NAME }}"
+      - name: Build
+        run: |
+          scripts/make "${{ matrix.target }}"
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: clang-${{ env.TOOLCHAIN_HOST_NAME }}_${{ matrix.target }}
+          path: "clang-*_${{ matrix.target }}.tar.xz*"
+          if-no-files-found: error
+          retention-days: 1
