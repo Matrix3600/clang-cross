@@ -1,4 +1,4 @@
-name: Release Linux x64 with libxml2
+name: Release Linux x64 with libxml2 and libiconv
 
 on:
   workflow_dispatch:
