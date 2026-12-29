@@ -75,9 +75,12 @@ function main
 		if [ ! -f "$llvm_tarname" ]; then
 			for name in ${llvm_prefix}_*-${llvm_version}.tar.xz; do
 				if [[ -f $name && $name =~ ^${llvm_prefix}_(.+)-${llvm_version}\.tar\.xz$ ]]; then
-					DEFAULT_TARGET=${BASH_REMATCH[1]}
-					llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
-					break
+					local match=${BASH_REMATCH[1]}
+					if [[ $match =~ ^[[:alnum:]_]+(-[[:alnum:]_]+){2,3}$ ]]; then
+						DEFAULT_TARGET=$match
+						llvm_tarname=$name
+						break
+					fi
 				fi
 			done
 		fi
