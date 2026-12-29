@@ -63,12 +63,12 @@ function main
 
 	local llvm_tarname
 	if [ -n "$DEFAULT_TARGET" ]; then
-		llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
+		llvm_tarname="${llvm_prefix}.${DEFAULT_TARGET}-${llvm_version}.tar.xz"
 	else
 		llvm_tarname="${llvm_prefix}-${llvm_version}.tar.xz"
 		if [ ! -f "$llvm_tarname" ]; then
-			for name in ${llvm_prefix}_*-${llvm_version}.tar.xz; do
-				if [[ -f $name && $name =~ ^${llvm_prefix}_(.+)-${llvm_version}\.tar\.xz$ ]]; then
+			for name in ${llvm_prefix}.*-${llvm_version}.tar.xz; do
+				if [[ -f $name && $name =~ ^${llvm_prefix}\.(.+)-${llvm_version}\.tar\.xz$ ]]; then
 					local match=${BASH_REMATCH[1]}
 					if [[ $match =~ ^[[:alnum:]_]+(-[[:alnum:]_]+){2,3}$ ]]; then
 						DEFAULT_TARGET=$match
@@ -88,7 +88,7 @@ function main
 	if [[ -z $DEFAULT_TARGET && ! -f "$llvm_tarname" && \
 			$TARGET != "sysroot" && $TARGET != "llvm" ]]; then
 		DEFAULT_TARGET=$TARGET
-		llvm_tarname="${llvm_prefix}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
+		llvm_tarname="${llvm_prefix}.${DEFAULT_TARGET}-${llvm_version}.tar.xz"
 	fi
 
 	if [ ! -f "$llvm_tarname" ]; then
@@ -250,7 +250,7 @@ function build_llvm
 	local host_type
 	host_type="$(get_build_machine_type)"
 	if [ -n "$DEFAULT_TARGET" ]; then
-		local name="llvm-clang-${host_type}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
+		local name="llvm-clang-${host_type}.${DEFAULT_TARGET}-${llvm_version}.tar.xz"
 	else
 		local name="llvm-clang-${host_type}-${llvm_version}.tar.xz"
 	fi
@@ -281,7 +281,7 @@ function make_toolchain
 	local host_type
 	host_type="$(get_build_machine_type)"
 	if [ -n "$DEFAULT_TARGET" ]; then
-		local name="../llvm-clang-${host_type}_${DEFAULT_TARGET}-${llvm_version}.tar.xz"
+		local name="../llvm-clang-${host_type}.${DEFAULT_TARGET}-${llvm_version}.tar.xz"
 	else
 		local name="../llvm-clang-${host_type}-${llvm_version}.tar.xz"
 	fi
