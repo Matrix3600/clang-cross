@@ -3,14 +3,14 @@ name: Build LLVM Linux x64, with libxml2
 on:
   workflow_dispatch:
   push:
-    tags: ['llvm-x64-*']
+    tags: ['llvm-x64-libxml2-*']
 
 permissions:
   contents: read
 
 env:
   TOOLCHAIN_HOST_NAME: linux-x64
-  DEFAULT_TARGET: x86_64-linux-gnu
+  TOOLCHAIN_SUFFIX: libxml2
 
 jobs:
   build-llvm:
@@ -24,11 +24,14 @@ jobs:
           submodules: true
       - name: Build
         run: |
-          scripts/make llvm "${{ env.DEFAULT_TARGET }}" --with-libxml2
+          scripts/make llvm --with-libxml2
+          for name in llvm-clang-${{ env.TOOLCHAIN_HOST_NAME }}*.tar.xz; do
+            mv "$name" "${name}_${{ env.TOOLCHAIN_SUFFIX }}"
+          done
       - name: Upload package
         uses: actions/upload-artifact@v7
         with:
-          name: "llvm-clang-${{ env.TOOLCHAIN_HOST_NAME }}_${{ env.DEFAULT_TARGET }}"
+          name: "llvm-clang-${{ env.TOOLCHAIN_HOST_NAME }}_${{ env.TOOLCHAIN_SUFFIX }}"
           path: "llvm-clang-${{ env.TOOLCHAIN_HOST_NAME }}*.tar.xz"
           if-no-files-found: error
           retention-days: 1
@@ -47,7 +50,7 @@ jobs:
       - name: Download clang-cross compiler
         uses: actions/download-artifact@v8
         with:
-          name: "llvm-clang-${{ env.TOOLCHAIN_HOST_NAME }}_${{ env.DEFAULT_TARGET }}"
+          name: "llvm-clang-${{ env.TOOLCHAIN_HOST_NAME }}_${{ env.TOOLCHAIN_SUFFIX }}"
       - name: Update compiler release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
