@@ -294,7 +294,7 @@ function make_toolchain
 	mv clang-cross ${TARGET}
 	sudo chown -R root:0 ${TARGET}
 
-	local name="clang-${host_type}_${TARGET}.tar.xz"
+	local name="clang-${host_type}.${TARGET}.tar.xz"
 
 	show_progress_message "Creating \"${name}\""
 

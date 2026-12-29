@@ -680,11 +680,11 @@ function make_toolchain
 	sudo chown -R root:0 ${TARGET}
 
 	if is_linux_host "$HOST"; then
-		local name="clang-${host_type}_${TARGET}.tar.xz"
+		local name="clang-${host_type}.${TARGET}.tar.xz"
 		show_progress_message "Creating \"${name}\""
 		tar -cJvf "../${name}" "${TARGET}"
 	else
-		local name="clang-${host_type}_${TARGET}.7z"
+		local name="clang-${host_type}.${TARGET}.7z"
 		show_progress_message "Creating \"${name}\""
 		7z a -mx9 "../${name}" "${TARGET}"
 	fi

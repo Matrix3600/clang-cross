@@ -130,8 +130,8 @@ jobs:
       - name: Upload package
         uses: actions/upload-artifact@v7
         with:
-          name: clang-${{ env.TOOLCHAIN_HOST_NAME }}_${{ matrix.target }}
-          path: "clang-*_${{ matrix.target }}.7z*"
+          name: clang-${{ env.TOOLCHAIN_HOST_NAME }}.${{ matrix.target }}
+          path: "clang-*.${{ matrix.target }}.7z*"
           if-no-files-found: error
           retention-days: 1
 
