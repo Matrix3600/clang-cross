@@ -67,13 +67,13 @@ These [ready-to-use](https://github.com/Matrix3600/clang-cross/releases) toolcha
 Download the tarball from the [release page](https://github.com/Matrix3600/clang-cross/releases).
 Choose the one that corresponds to the `host` system on which the toolchain will run, and the `target` for which you want to generate executables (from the list above).
 
-The tarball names are `clang-<host>_<target>.tar.xz` for Linux,
-or `clang-<host>_<target>.7z` for Windows.
+The tarball names are `clang-<host>.<target>.tar.xz` for Linux,
+or `clang-<host>.<target>.7z` for Windows.
 
 On Linux, extract the tarball to `/opt/x-tools/clang`:
 ```
 sudo mkdir -p /opt/x-tools/clang
-sudo tar -xf clang-<host>_<target>.tar.xz -C /opt/x-tools/clang
+sudo tar -xf clang-<host>.<target>.tar.xz -C /opt/x-tools/clang
 
 export PATH="/opt/x-tools/clang/<target>/bin:$PATH"
 clang hello.c -o hello
@@ -82,7 +82,8 @@ clang hello.c -o hello
 On Windows, extract it to `C:\x-tools\clang`:
 ```
 mkdir C:\x-tools\clang
-tar -xf clang-<host>_<target>.7z -C C:\x-tools\clang
+tar -xf clang-<host>.<target>.7z -C C:\x-tools\clang
+
 PATH=C:\x-tools\clang\<target>\bin;%PATH%
 clang hello.c -o hello
 ```
