@@ -26,11 +26,14 @@ jobs:
         run: |
           scripts/make llvm --with-libxml2
 
+          . "scripts/tools/common.sh"
           for name in llvm-clang-${{ env.TOOLCHAIN_HOST_NAME }}*.tar.xz; do
-            re="^(.+)(-[[:digit:].]+(-[[:alnum:]]+)*\.tar\.xz)$"
-            if [[ -f $name && $name =~ $re ]]; then
-              mv "$name" \
-                "${BASH_REMATCH[1]}~${{ env.TOOLCHAIN_SUFFIX }}${BASH_REMATCH[2]}"
+            if [ -f "$name" ]; then
+              name2="-$(get_llvm_version).tar.xz"
+              name1=${name%${name2}}
+              if [ "$name1" != "$name" ]; then
+                mv "$name" "${name1}.${{ env.TOOLCHAIN_SUFFIX }}${name2}"
+              fi
             fi
           done
       - name: Upload package
