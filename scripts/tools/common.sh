@@ -124,9 +124,13 @@ function finalize_toolchain
 	local SYSROOT="$3"
 	local CLANG_ARGS="$4"
 	local DEFAULT_TARGET="$5"
+	local exe_ext=""
+	if [ -f "${bin_dir}/clang.exe" ]; then
+		exe_ext=".exe"
+	fi
 
 	for n in clang:clang clang++:clang++ cpp:clang-cpp; do
-		ln -sf "${n##*:}" "${bin_dir}/${TARGET}-${n%%:*}"
+		ln -sf "${n##*:}${exe_ext}" "${bin_dir}/${TARGET}-${n%%:*}${exe_ext}"
 		cat > "${bin_dir}/${TARGET}-${n##*:}.cfg" <<-EOF
 			--target=${TARGET}
 			--sysroot=${SYSROOT}
@@ -138,13 +142,13 @@ function finalize_toolchain
 			EOF
 		fi
 	done
-	ln -sf "${TARGET}-clang" "${bin_dir}/${TARGET}-cc"
-	ln -sf "${TARGET}-clang++" "${bin_dir}/${TARGET}-c++"
-	ln -sf "${TARGET}-clang" "${bin_dir}/${TARGET}-gcc"
-	ln -sf "${TARGET}-clang++" "${bin_dir}/${TARGET}-g++"
+	ln -sf "${TARGET}-clang${exe_ext}" "${bin_dir}/${TARGET}-cc${exe_ext}"
+	ln -sf "${TARGET}-clang++${exe_ext}" "${bin_dir}/${TARGET}-c++${exe_ext}"
+	ln -sf "${TARGET}-clang${exe_ext}" "${bin_dir}/${TARGET}-gcc${exe_ext}"
+	ln -sf "${TARGET}-clang++${exe_ext}" "${bin_dir}/${TARGET}-g++${exe_ext}"
 	for n in ar:ar c++filt:cxxfilt nm:nm objcopy:objcopy objdump:objdump \
 			ranlib:ranlib size:size strings:strings strip:strip; do
-		ln -sf "llvm-${n##*:}" "${bin_dir}/${TARGET}-${n%%:*}"
+		ln -sf "llvm-${n##*:}${exe_ext}" "${bin_dir}/${TARGET}-${n%%:*}${exe_ext}"
 	done
 }
 
