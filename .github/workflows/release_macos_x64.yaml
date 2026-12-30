@@ -31,7 +31,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: source-tarballs
-          path: ${{ env.CROSS_CLANG_SOURCE_DIR }}
+          path: "${{ env.CTNG_SOURCE_DIR }}"
           retention-days: 1
 
   build-llvm:
@@ -125,7 +125,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: source-tarballs
-          path: ${{ env.CROSS_CLANG_SOURCE_DIR }}
+          path: "${{ env.CTNG_SOURCE_DIR }}"
           merge-multiple: true
       - name: Download clang-cross compiler
         uses: actions/download-artifact@v8
