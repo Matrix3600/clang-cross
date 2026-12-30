@@ -60,7 +60,7 @@ function build_target
 		else
 			show_progress_message "Downloading GNU libraries"
 
-			local name="linux-x64_${TARGET}.tar.xz"
+			local name="linux-x64.${TARGET}.tar.xz"
 			local url=""
 			case $TARGET in
 			*-gnu*)
