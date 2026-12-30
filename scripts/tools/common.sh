@@ -6,7 +6,7 @@ CROSS_MUSL_URL="https://github.com/Matrix3600"
 CROSS_MUSL_VER="20261226"
 CROSS_CLANG_URL="https://github.com/Matrix3600"
 CROSS_CLANG_VER="20261229"
-CROSS_CLANG_RESUME="true"
+CROSS_CLANG_RESUME="false"
 CROSS_CLANG_LATEST="latest-llvm-builds"
 
 LINUX_VER="6.1.196"
